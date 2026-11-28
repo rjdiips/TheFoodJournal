@@ -29,6 +29,7 @@ try:
     import httpx
     import mongomock
     from fastapi.testclient import TestClient
+    from pymongo.errors import ConnectionFailure
 
     from app.config import (
         DEFAULT_COOK_TIMEOUT,
@@ -142,6 +143,22 @@ class TestStaticAllowlist(ApiTestCase):
         response = self.client.get("/health")
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.json(), {"status": "ok"})
+
+    def test_health_reports_unavailable_without_a_database(self):
+        self.app.state.mongo_db = None
+        response = self.client.get("/health")
+        self.assertEqual(response.status_code, 503)
+        self.assertEqual(response.json(), {"status": "unavailable"})
+
+    def test_health_reports_unavailable_when_the_ping_fails(self):
+        class FailingDatabase:
+            def command(self, *args, **kwargs):
+                raise ConnectionFailure("no primary")
+
+        self.app.state.mongo_db = FailingDatabase()
+        response = self.client.get("/health")
+        self.assertEqual(response.status_code, 503)
+        self.assertEqual(response.json(), {"status": "unavailable"})
 
     def test_openapi_documents_every_json_body(self):
         schema = self.app.openapi()
