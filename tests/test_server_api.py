@@ -44,6 +44,7 @@ try:
         SettingsProvider,
     )
     from app.journal import store
+    import app.main as main_module
     from app.main import create_app
     from app.services import nutrition, recipes
     from app.web.routers import ai, images
@@ -114,6 +115,26 @@ class ApiTestCase(unittest.TestCase):
         self.assertEqual(response.status_code, status)
         self.assertEqual(response.json(), {"error": message})
         self.assertTrue(response.headers["content-type"].startswith("application/json"))
+
+
+@unittest.skipUnless(TestClient is not None, globals().get("SKIP_REASON", ""))
+class TestServerBinding(unittest.TestCase):
+    def test_main_passes_the_configured_address_to_uvicorn(self):
+        settings = Settings(
+            _env_file=None,
+            mongodb_uri="mongodb://test",
+            host="0.0.0.0",
+            port=10000,
+        )
+        with mock.patch.object(
+            main_module.app.state, "settings_provider"
+        ) as provider:
+            provider.current.return_value = settings
+            with mock.patch.object(main_module.uvicorn, "run") as run:
+                main_module.main()
+        run.assert_called_once()
+        self.assertEqual(run.call_args.kwargs["host"], "0.0.0.0")
+        self.assertEqual(run.call_args.kwargs["port"], 10000)
 
 
 class TestStaticAllowlist(ApiTestCase):

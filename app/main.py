@@ -10,9 +10,7 @@ import uvicorn
 from fastapi import FastAPI
 
 from .config import (
-    HOST,
     IMAGE_CACHE_DIR,
-    PORT,
     ConfigurationError,
     SettingsProvider,
 )
@@ -113,12 +111,12 @@ def main():
             "Demo journal: the nutriparse_demo database "
             "(run python scripts/seed_demo.py to refresh it)"
         )
-    print(f"Serving NutriParse at http://{HOST}:{PORT}/")
+    print(f"Serving NutriParse at http://{settings.host}:{settings.port}/")
     try:
         uvicorn.run(
             app,
-            host=HOST,
-            port=PORT,
+            host=settings.host,
+            port=settings.port,
             proxy_headers=True,
             forwarded_allow_ips="*",
         )

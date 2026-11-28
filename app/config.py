@@ -29,8 +29,8 @@ from pydantic_settings import (
 )
 
 BASE_DIR = Path(__file__).resolve().parent.parent
-HOST = "localhost"
-PORT = 8100
+DEFAULT_HOST = "localhost"
+DEFAULT_PORT = 8100
 ENV_FILE = BASE_DIR / ".env"
 LOG_DIR = BASE_DIR / "logs"
 LOG_FILE = LOG_DIR / "llm.log"
@@ -148,6 +148,10 @@ class Settings(BaseSettings):
     mongodb_uri: str = ""
     mongodb_db: str = "calorie-tracker"
 
+    host: str = DEFAULT_HOST
+    port: int = Field(default=DEFAULT_PORT, ge=1, le=65535)
+    log_to_stdout: bool = False
+
     @classmethod
     def settings_customise_sources(
         cls,
@@ -256,6 +260,33 @@ class Settings(BaseSettings):
         if info.field_name == "mongodb_db" and not text:
             return "calorie-tracker"
         return text
+
+    @field_validator("host", mode="before")
+    @classmethod
+    def _host(cls, value):
+        return str(value or "").strip() or DEFAULT_HOST
+
+    @field_validator("port", mode="before")
+    @classmethod
+    def _port(cls, value):
+        if value is None or (isinstance(value, str) and not value.strip()):
+            return DEFAULT_PORT
+        return value
+
+    @field_validator("log_to_stdout", mode="before")
+    @classmethod
+    def _log_to_stdout(cls, value):
+        # Unlike the other booleans, a blank value means "off": a deployed
+        # host opts into stdout logging explicitly.
+        if value is None or (isinstance(value, str) and not value.strip()):
+            return False
+        return value
+
+    @property
+    def app_referer(self) -> str:
+        """Attribution URL for OpenRouter; a wildcard bind is not browsable."""
+        host = "localhost" if self.host in {"0.0.0.0", "::", "[::]"} else self.host
+        return f"http://{host}:{self.port}/"
 
     @property
     def image_generation_enabled(self) -> bool:

@@ -7,7 +7,7 @@ from urllib.parse import urlsplit
 
 import httpx
 
-from ..config import HOST, PORT, Settings
+from ..config import Settings
 from .transport import ProviderTransport
 
 
@@ -76,7 +76,7 @@ async def chat_completion(
             request_payload["response_format"] = {"type": "json_object"}
     headers = {
         "Content-Type": "application/json",
-        "HTTP-Referer": f"http://{HOST}:{PORT}/",
+        "HTTP-Referer": settings.app_referer,
         "X-Title": "NutriParse",
     }
     if config.api_key:

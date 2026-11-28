@@ -93,6 +93,10 @@ class TestSettingsDefaults(unittest.TestCase):
         self.assertEqual(settings.local_image_steps, DEFAULT_IMAGE_STEPS)
         self.assertEqual(settings.mongodb_uri, "")
         self.assertEqual(settings.mongodb_db, "calorie-tracker")
+        self.assertEqual(settings.host, "localhost")
+        self.assertEqual(settings.port, 8100)
+        self.assertEqual(settings.app_referer, "http://localhost:8100/")
+        self.assertFalse(settings.log_to_stdout)
 
     def test_blank_file_values_fall_back_but_empty_reasoning_is_kept(self):
         with tempfile.TemporaryDirectory() as tmp, isolated_environment():
@@ -110,7 +114,10 @@ class TestSettingsDefaults(unittest.TestCase):
                 "LOCAL_IMAGE_WIDTH=\n"
                 "LOCAL_IMAGE_HEIGHT=\n"
                 "LOCAL_IMAGE_STEPS=\n"
-                "MONGODB_DB=\n",
+                "MONGODB_DB=\n"
+                "HOST=\n"
+                "PORT=\n"
+                "LOG_TO_STDOUT=\n",
                 encoding="utf-8",
             )
             settings = Settings(_env_file=path)
@@ -130,6 +137,14 @@ class TestSettingsDefaults(unittest.TestCase):
         self.assertEqual(settings.local_image_steps, DEFAULT_IMAGE_STEPS)
         self.assertEqual(settings.mongodb_uri, "")
         self.assertEqual(settings.mongodb_db, "calorie-tracker")
+        self.assertEqual(settings.host, "localhost")
+        self.assertEqual(settings.port, 8100)
+        self.assertFalse(settings.log_to_stdout)
+
+    def test_app_referer_uses_localhost_for_a_wildcard_bind(self):
+        with isolated_environment():
+            settings = Settings(_env_file=None, host="0.0.0.0", port=10000)
+        self.assertEqual(settings.app_referer, "http://localhost:10000/")
 
     def test_image_url_blank_means_not_configured(self):
         with isolated_environment():
@@ -160,6 +175,9 @@ class TestSettingsPrecedence(unittest.TestCase):
             "local_image_steps": 7,
             "mongodb_uri": "mongodb://file-host",
             "mongodb_db": "file-db",
+            "host": "file-host",
+            "port": 1111,
+            "log_to_stdout": True,
         }
         env_values = {
             "LLM_PROVIDER": "openrouter",
@@ -180,6 +198,9 @@ class TestSettingsPrecedence(unittest.TestCase):
             "LOCAL_IMAGE_STEPS": "9",
             "MONGODB_URI": "mongodb://env-host",
             "MONGODB_DB": "env-db",
+            "HOST": "env-host",
+            "PORT": "2222",
+            "LOG_TO_STDOUT": "false",
         }
         with tempfile.TemporaryDirectory() as tmp, isolated_environment(**env_values):
             path = Path(tmp) / ".env"
@@ -204,6 +225,9 @@ class TestSettingsPrecedence(unittest.TestCase):
         self.assertEqual(settings.local_image_steps, 9)
         self.assertEqual(settings.mongodb_uri, "mongodb://env-host")
         self.assertEqual(settings.mongodb_db, "env-db")
+        self.assertEqual(settings.host, "env-host")
+        self.assertEqual(settings.port, 2222)
+        self.assertFalse(settings.log_to_stdout)
 
     def test_the_file_is_used_when_the_process_environment_is_silent(self):
         with tempfile.TemporaryDirectory() as tmp, isolated_environment():
@@ -301,6 +325,8 @@ class TestValidation(unittest.TestCase):
             "local_image_steps": 0,
             "local_image_timeout": 0,
             "llm_json_mode": "maybe",
+            "port": "70000",
+            "log_to_stdout": "maybe",
         }
         for field, value in cases.items():
             with self.subTest(field=field), isolated_environment():
