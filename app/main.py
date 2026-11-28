@@ -24,7 +24,8 @@ from .web.static import register_static_routes
 
 @asynccontextmanager
 async def lifespan(application):
-    configure_logging()
+    settings = application.state.settings_provider.current()
+    configure_logging(settings.log_to_stdout)
     client = httpx.AsyncClient(transport=application.state.http_transport)
     application.state.transport = ProviderTransport(
         client, retry_delays=application.state.retry_delays
@@ -32,7 +33,6 @@ async def lifespan(application):
     mongo_client = None
     try:
         if application.state.mongo_db is None:
-            settings = application.state.settings_provider.current()
             if not settings.mongodb_uri:
                 raise ConfigurationError(
                     "MONGODB_URI is not configured; set it to a MongoDB connection string."
