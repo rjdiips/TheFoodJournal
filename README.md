@@ -10,7 +10,7 @@ Turn free text about food into structured, validated nutrition data. A prompt-fi
 
 <p align="center"><sub><b>Today.</b> Calories against the goal, macros plated, and the day's menu — one record, read at a glance.</sub></p>
 
-Jump to: [Features](#features) · [File layout](#file-layout) · [Tech stack](#tech-stack) · [Quick start](#quick-start) · [Configuration](#configuration) · [Web interface](#web-interface) · [Journals](#journals) · [Local models](#local-models-no-cloud-calls) · [Tests](#tests) · [Model evaluation](#model-evaluation)
+Jump to: [Features](#features) · [File layout](#file-layout) · [Tech stack](#tech-stack) · [Quick start](#quick-start) · [Deploy](#deploy) · [Configuration](#configuration) · [Web interface](#web-interface) · [Journals](#journals) · [Local models](#local-models-no-cloud-calls) · [Tests](#tests) · [Model evaluation](#model-evaluation)
 
 ## Features
 
@@ -85,8 +85,8 @@ New files are served from `/assets/`, which mounts only `web/`; source, `.env`, 
 Python 3.10+ and a MongoDB Atlas connection string are required. Node.js 18+ is optional, only for the JavaScript type check.
 
 ```powershell
-python -m pip install -r requirements.txt
-cp .env.example .env      # set OPENROUTER_API_KEY and MONGODB_URI
+python -m pip install -r requirements.lock
+cp .env.example .env      # set MONGODB_URI; the AI key is optional
 python -m app.main
 ```
 
@@ -96,13 +96,60 @@ Open http://localhost:8100; interactive API docs are at `/docs`. `python -m app.
 python -m uvicorn app.main:app --reload --port 8100
 ```
 
-The app still loads `.env` itself for journals, providers, and image settings, but Uvicorn does not read the `HOST`/`PORT` constants from `app/config.py`.
+`python -m app.main` binds `HOST` and `PORT` from the environment, defaulting to `localhost:8100`. Running Uvicorn directly uses its own `--host`/`--port` flags.
+
+## Deploy
+
+The repository deploys as one free Render web service backed by MongoDB Atlas M0. No Dockerfile, persistent disk, or server-side AI key is needed.
+
+### MongoDB Atlas
+
+Create a free M0 cluster in AWS Singapore. Add a database user with read/write access to the `calorie-tracker` database, and allow network access from `0.0.0.0/0` because Render Free egress IPs rotate. Copy the `mongodb+srv://...` connection string; it goes into Render's environment, never into Git.
+
+### Render
+
+Prefer **New → Blueprint** with the committed `render.yaml`; Render reads the build and start commands, the region, and the environment, and prompts for `MONGODB_URI`. If you create the service by hand, use these settings:
+
+| Setting | Value |
+| --- | --- |
+| Region | Singapore |
+| Branch | `main` |
+| Build command | `pip install -r requirements.lock` |
+| Start command | `uvicorn app.main:app --host 0.0.0.0 --port $PORT --proxy-headers --forwarded-allow-ips=*` |
+| Health check path | `/health` |
+| Instance type | Free |
+
+### Production environment
+
+| Variable | Value |
+| --- | --- |
+| `MONGODB_URI` | the Atlas `mongodb+srv://...` string, set in the dashboard |
+| `MONGODB_DB` | `calorie-tracker` |
+| `LLM_PROVIDER` | `openrouter` |
+| `OPENROUTER_MODEL` | `anthropic/claude-haiku-5.5` |
+| `LOCAL_IMAGE_GENERATION_ENABLED` | `false` |
+| `LOG_TO_STDOUT` | `true` |
+
+Production does not set `OPENROUTER_API_KEY`: visitors bring their own key and paste it into the app.
+
+### Deploy checks
+
+- `GET /health` returns `{"status":"ok"}`; it returns 503 when Atlas is unreachable.
+- A manual entry survives a page reload and a redeploy.
+- Estimate works after pasting an OpenRouter key.
+- Cook reports images unavailable instead of failing.
+
+### Free-tier limits
+
+The service spins down after 15 minutes idle and takes 30–60 seconds to wake. It runs one instance only, so the journal store must tolerate no shared cache. Atlas M0 has no point-in-time restore. The journal id is a bearer capability, not authentication: anyone holding it can read and write that journal.
 
 ## Configuration
 
 Runtime settings live in `.env` (start from `.env.example`) and are parsed into one typed `app.config.Settings` object. Process environment variables override the file, including the image options and the legacy `OPENROUTER_TOKEN` / `OPEN_ROUTER_API_KEY` aliases. The server compares the file's mtime on each request, so an edit applies to the next request without a restart. Invalid values stop startup with a message naming the setting; `LLM_TIMEOUT` is the exception and falls back to the provider default (30 s for parsing and 45 s for recipes on OpenRouter, 180 s for a local model).
 
 `MONGODB_URI` is required and `MONGODB_DB` defaults to `calorie-tracker`. Keep the connection string in the environment or a local `.env`, never in Git; a missing URI fails startup. The client is created once at startup and closed on shutdown, with no startup ping.
+
+`HOST` and `PORT` bind `python -m app.main` (defaults `localhost` and `8100`). `LOG_TO_STDOUT=true` sends the model and image logs to stdout instead of `logs/`; it is off locally.
 
 Both pages read the effective parse, cook, and image timeouts from `GET /api/config` at startup, which also reports the active provider and model. Each client waits 10 seconds longer than the server's value, so a slow provider gets the server's error rather than a premature client abort. If the config call fails, AI calls use a 300-second safety net; journal reads and writes are unaffected.
 

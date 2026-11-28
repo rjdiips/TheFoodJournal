@@ -45,6 +45,10 @@ class TestRenderBlueprint(unittest.TestCase):
         self.assertNotEqual(env["OPENROUTER_MODEL"], "openrouter/free")
         self.assertNotIn("OPENROUTER_API_KEY", env)
 
+    def test_readme_documents_the_start_command(self):
+        readme = (REPO_ROOT / "README.md").read_text(encoding="utf-8")
+        self.assertIn(self.service["startCommand"], readme)
+
     def test_the_database_uri_is_prompted_not_committed(self):
         mongo = next(
             item for item in self.service["envVars"] if item["key"] == "MONGODB_URI"
