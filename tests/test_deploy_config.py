@@ -43,7 +43,13 @@ class TestRenderBlueprint(unittest.TestCase):
         self.assertEqual(env["LOCAL_IMAGE_GENERATION_ENABLED"], "false")
         self.assertEqual(env["LOG_TO_STDOUT"], "true")
         self.assertNotEqual(env["OPENROUTER_MODEL"], "openrouter/free")
-        self.assertNotIn("OPENROUTER_API_KEY", env)
+        for key in (
+            "OPENROUTER_API_KEY",
+            "OPENROUTER_TOKEN",
+            "OPEN_ROUTER_API_KEY",
+            "LLM_API_KEY",
+        ):
+            self.assertNotIn(key, env)
 
     def test_readme_documents_the_start_command(self):
         readme = (REPO_ROOT / "README.md").read_text(encoding="utf-8")

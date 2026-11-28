@@ -11,6 +11,7 @@ Run them with:  python -m unittest discover -s tests
 
 import base64
 import json
+import logging
 import os
 import sys
 import tempfile
@@ -44,6 +45,7 @@ try:
         Settings,
         SettingsProvider,
     )
+    from app import logging_config
     from app.journal import store
     import app.main as main_module
     from app.main import create_app
@@ -136,6 +138,53 @@ class TestServerBinding(unittest.TestCase):
         run.assert_called_once()
         self.assertEqual(run.call_args.kwargs["host"], "0.0.0.0")
         self.assertEqual(run.call_args.kwargs["port"], 10000)
+
+
+@unittest.skipUnless(TestClient is not None, globals().get("SKIP_REASON", ""))
+class TestLoggingWiring(unittest.TestCase):
+    def clear_handlers(self):
+        for logger in (logging_config.LOGGER, logging_config.IMAGE_LOGGER):
+            for handler in list(logger.handlers):
+                logger.removeHandler(handler)
+                handler.close()
+
+    def test_lifespan_sends_both_ai_loggers_to_stdout_when_configured(self):
+        self.addCleanup(self.clear_handlers)
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            env_file = root / ".env"
+            env_file.write_text("LOG_TO_STDOUT=true\n", encoding="utf-8")
+            log_dir = root / "logs"
+            app = create_app(
+                settings_provider=SettingsProvider(env_file),
+                mongo_db=mongomock.MongoClient().nutriparse,
+                image_cache_dir=root / "image-cache",
+            )
+            with mock.patch.object(logging_config, "LOG_DIR", log_dir), \
+                 mock.patch.object(
+                     logging_config, "LOG_FILE", log_dir / "llm.log"
+                 ), mock.patch.object(
+                     logging_config, "IMAGE_LOG_FILE", log_dir / "image.log"
+                 ):
+                try:
+                    with TestClient(app):
+                        for logger in (
+                            logging_config.LOGGER,
+                            logging_config.IMAGE_LOGGER,
+                        ):
+                            self.assertEqual(len(logger.handlers), 1)
+                            self.assertIsInstance(
+                                logger.handlers[0], logging.StreamHandler
+                            )
+                            self.assertNotIsInstance(
+                                logger.handlers[0], logging.FileHandler
+                            )
+                            self.assertIs(logger.handlers[0].stream, sys.stdout)
+                        self.assertFalse(log_dir.exists())
+                finally:
+                    # Close file handlers before TemporaryDirectory cleanup,
+                    # which cannot delete an open log file on Windows.
+                    self.clear_handlers()
 
 
 class TestStaticAllowlist(ApiTestCase):
