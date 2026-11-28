@@ -1,0 +1,57 @@
+#!/usr/bin/env python3
+"""The Render Blueprint must match the deployment contract."""
+
+import unittest
+from pathlib import Path
+
+REPO_ROOT = Path(__file__).resolve().parent.parent
+
+try:
+    import yaml
+except Exception as error:  # pragma: no cover - only without PyYAML
+    yaml = None
+    SKIP_REASON = f"PyYAML is unavailable: {error}"
+
+
+@unittest.skipUnless(yaml is not None, globals().get("SKIP_REASON", ""))
+class TestRenderBlueprint(unittest.TestCase):
+    def setUp(self):
+        self.service = yaml.safe_load(
+            (REPO_ROOT / "render.yaml").read_text(encoding="utf-8")
+        )["services"][0]
+
+    def test_the_service_is_a_free_python_web_service_in_singapore(self):
+        self.assertEqual(self.service["type"], "web")
+        self.assertEqual(self.service["runtime"], "python")
+        self.assertEqual(self.service["plan"], "free")
+        self.assertEqual(self.service["region"], "singapore")
+        self.assertEqual(self.service["healthCheckPath"], "/health")
+
+    def test_the_build_uses_the_lockfile_and_the_start_binds_the_injected_port(self):
+        self.assertEqual(
+            self.service["buildCommand"], "pip install -r requirements.lock"
+        )
+        command = self.service["startCommand"]
+        self.assertIn("--host 0.0.0.0", command)
+        self.assertIn("--port $PORT", command)
+        self.assertIn("--proxy-headers", command)
+        self.assertIn("--forwarded-allow-ips=*", command)
+
+    def test_production_disables_local_images_and_sends_logs_to_stdout(self):
+        env = {item["key"]: item.get("value") for item in self.service["envVars"]}
+        self.assertEqual(env["MONGODB_DB"], "calorie-tracker")
+        self.assertEqual(env["LOCAL_IMAGE_GENERATION_ENABLED"], "false")
+        self.assertEqual(env["LOG_TO_STDOUT"], "true")
+        self.assertNotEqual(env["OPENROUTER_MODEL"], "openrouter/free")
+        self.assertNotIn("OPENROUTER_API_KEY", env)
+
+    def test_the_database_uri_is_prompted_not_committed(self):
+        mongo = next(
+            item for item in self.service["envVars"] if item["key"] == "MONGODB_URI"
+        )
+        self.assertIs(mongo.get("sync"), False)
+        self.assertNotIn("value", mongo)
+
+
+if __name__ == "__main__":
+    unittest.main()

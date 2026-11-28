@@ -1,0 +1,27 @@
+# Render Blueprint for The Food Journal.
+# Create a Blueprint from this repository and enter MONGODB_URI when prompted.
+services:
+  - type: web
+    name: food-journal
+    runtime: python
+    plan: free
+    region: singapore
+    branch: main
+    buildCommand: pip install -r requirements.lock
+    startCommand: "uvicorn app.main:app --host 0.0.0.0 --port $PORT --proxy-headers --forwarded-allow-ips=*"
+    healthCheckPath: /health
+    envVars:
+      - key: MONGODB_URI
+        sync: false
+      - key: MONGODB_DB
+        value: calorie-tracker
+      - key: LLM_PROVIDER
+        value: openrouter
+      # A current, inexpensive model with JSON support. Change it in the
+      # dashboard if this slug is retired, then rerun the parse evaluation.
+      - key: OPENROUTER_MODEL
+        value: anthropic/claude-haiku-5.5
+      - key: LOCAL_IMAGE_GENERATION_ENABLED
+        value: "false"
+      - key: LOG_TO_STDOUT
+        value: "true"
