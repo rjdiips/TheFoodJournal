@@ -47,7 +47,7 @@ try:
         SettingsProvider,
     )
     from app import logging_config
-    from app.journal import store
+    from app.journal import store, usage
     import app.main as main_module
     from app.main import create_app
     from app.services import nutrition, recipes
@@ -1029,7 +1029,9 @@ class TestBrowserKey(ApiTestCase):
         self.assertEqual(self.seen[0].headers["authorization"], "Bearer visitor-key")
 
     def test_a_server_key_still_serves_a_request_without_one(self):
-        response = self.client.post("/api/parse", json={"text": "dal"})
+        response = self.client.post(
+            "/api/parse", json={"text": "dal"}, headers=self.journal_headers
+        )
         self.assertEqual(response.status_code, 200)
         self.assertEqual(self.seen[0].headers["authorization"], "Bearer server-key")
 
@@ -1078,7 +1080,9 @@ class TestBrowserKey(ApiTestCase):
 
     def test_a_rejected_server_key_keeps_its_previous_error(self):
         self.status = 401
-        response = self.client.post("/api/parse", json={"text": "dal"})
+        response = self.client.post(
+            "/api/parse", json={"text": "dal"}, headers=self.journal_headers
+        )
         self.assert_error(response, 502, "OpenRouter returned HTTP 401")
 
     def test_402_reports_out_of_credits(self):
@@ -1266,6 +1270,92 @@ class TestMealItemRules(unittest.TestCase):
             nutrition.meal_items_from({"items": []})
         with self.assertRaisesRegex(RuntimeError, "too many"):
             nutrition.meal_items_from({"items": [{"name": "Dal"}] * (MAX_MEAL_ITEMS + 1)})
+
+
+@unittest.skipUnless(TestClient is not None, globals().get("SKIP_REASON", ""))
+class TestFreeTries(ApiTestCase):
+    """The deployment key is rationed per browser and per day."""
+
+    def setUp(self):
+        super().setUp()
+        self.set_settings(
+            openrouter_api_key="sk-or-v1-deployment",
+            openrouter_free_tries=3,
+            openrouter_free_daily_cap=45,
+        )
+        original = ai.parse_meal
+        self.addCleanup(setattr, ai, "parse_meal", original)
+
+        async def parse_stub(text, env, transport):
+            return {
+                "items": [{"name": "Dal", "portion": "1 bowl", "calories": 150,
+                           "protein": 9, "carbs": 20, "fat": 4}],
+                "totals": {"calories": 150, "protein": 9, "carbs": 20, "fat": 4},
+                "meta": {"provider": "openrouter", "model": "free", "elapsed_ms": 1},
+            }
+
+        ai.parse_meal = parse_stub
+
+    def parse(self, headers=None):
+        return self.client.post(
+            "/api/parse",
+            json={"text": "dal"},
+            headers=self.journal_headers if headers is None else headers,
+        )
+
+    def used(self, key):
+        document = self.mongo_db[usage.COLLECTION].find_one({"_id": key})
+        return document["used"] if document else 0
+
+    def test_three_calls_are_free_and_the_fourth_is_refused(self):
+        for _ in range(3):
+            self.assertEqual(self.parse().status_code, 200)
+        response = self.parse()
+        self.assert_error(
+            response,
+            402,
+            "You've used your 3 free AI tries for today. Paste your own free "
+            "OpenRouter key to keep using Estimate and Cook — the journal keeps "
+            "working without it.",
+        )
+        self.assertEqual(self.used(f"j:{store.DEFAULT_JOURNAL_ID}:{usage.day_key()}"), 3)
+
+    def test_the_wall_reports_the_tries_left_on_every_answer(self):
+        self.assertEqual(self.parse().json()["meta"]["free_tries_left"], 2)
+        self.assertEqual(self.parse().json()["meta"]["free_tries_left"], 1)
+        self.assertEqual(self.parse().json()["meta"]["free_tries_left"], 0)
+
+    def test_a_request_without_a_journal_id_is_refused_before_the_model_runs(self):
+        response = self.parse(headers={})
+        self.assert_error(
+            response,
+            402,
+            "Reload the page and try again. The request carried no journal id, "
+            "so the free tries could not be counted.",
+        )
+        self.assertIsNone(self.mongo_db[usage.COLLECTION].find_one())
+
+    def test_the_day_cap_closes_the_wall_for_everyone(self):
+        self.set_settings(
+            openrouter_api_key="sk-or-v1-deployment",
+            openrouter_free_tries=3,
+            openrouter_free_daily_cap=1,
+        )
+        self.assertEqual(self.parse().status_code, 200)
+        other = {"X-Journal-Id": "b" * 32}
+        self.assert_error(
+            self.parse(headers=other),
+            402,
+            "The free AI tries for today are all used. Paste your own free "
+            "OpenRouter key to keep using Estimate and Cook.",
+        )
+
+    def test_a_browser_key_never_touches_the_ledger(self):
+        response = self.parse(headers={**self.journal_headers,
+                                       "X-OpenRouter-Key": "sk-or-v1-visitor"})
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["meta"].get("free_tries_left"), None)
+        self.assertIsNone(self.mongo_db[usage.COLLECTION].find_one())
 
 
 if __name__ == "__main__":

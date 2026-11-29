@@ -117,6 +117,7 @@ class CallMeta(BaseModel):
     elapsed_ms: int = 0
     prompt_tokens: int | None = None
     completion_tokens: int | None = None
+    free_tries_left: int | None = None
 
 
 class ParseResponse(BaseModel):

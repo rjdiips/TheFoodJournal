@@ -12,7 +12,7 @@ from urllib.parse import urlsplit
 from fastapi import Depends, HTTPException, Request
 
 from ..config import MAX_REQUEST_BYTES, ConfigurationError, Settings
-from ..journal import store
+from ..journal import store, usage
 from ..logging_config import LOGGER
 from ..services.llm import LLMRequestError
 from ..services.transport import ProviderTransport
@@ -68,6 +68,15 @@ def require_same_origin(request):
 _JOURNAL_ID = re.compile(r"[0-9a-f]{32}")
 
 
+def request_journal_id(request: Request) -> str:
+    """The calling browser's journal id, or "" when it did not send a valid one."""
+    override = getattr(request.app.state, "journal_id_override", None)
+    if override:
+        return override
+    value = request.headers.get("x-journal-id", "")
+    return value if _JOURNAL_ID.fullmatch(value) else ""
+
+
 def journal_id(request: Request) -> str:
     """Return the calling browser's journal id, refusing a missing or bad one.
 
@@ -75,13 +84,10 @@ def journal_id(request: Request) -> str:
     can reach a query as a different key. Demo mode overrides it with the fixed
     journal that ``scripts/seed_demo.py`` fills.
     """
-    override = getattr(request.app.state, "journal_id_override", None)
-    if override:
-        return override
-    value = request.headers.get("x-journal-id", "")
-    if not _JOURNAL_ID.fullmatch(value):
+    identifier = request_journal_id(request)
+    if not identifier:
         raise HTTPException(400, "X-Journal-Id must be 32 lowercase hex characters.")
-    return value
+    return identifier
 
 
 def current_settings(request: Request) -> Settings:
@@ -206,6 +212,33 @@ def _client_ai_error(error, llm, own_key):
     return 502, str(error)
 
 
+NO_JOURNAL_ID = (
+    "Reload the page and try again. The request carried no journal id, "
+    "so the free tries could not be counted."
+)
+_FREE_TIER_WALLS = {
+    "visitor": (
+        "You've used your {} free AI tries for today. Paste your own free "
+        "OpenRouter key to keep using Estimate and Cook — the journal keeps "
+        "working without it."
+    ),
+    "day": (
+        "The free AI tries for today are all used. Paste your own free "
+        "OpenRouter key to keep using Estimate and Cook."
+    ),
+}
+
+
+def _free_tier_active(settings: Settings, request: Request) -> bool:
+    """Whether this request runs on the rationed deployment key."""
+    return (
+        settings.llm_provider == "openrouter"
+        and bool(settings.openrouter_api_key)
+        and settings.openrouter_free_tries > 0
+        and not getattr(request.state, "browser_key", False)
+    )
+
+
 async def run_ai_feature(feature, operation: Callable[[], Awaitable[dict]],
                          settings: Settings, request: Request):
     """Run one model-backed feature with the same structured logging as before."""
@@ -217,6 +250,27 @@ async def run_ai_feature(feature, operation: Callable[[], Awaitable[dict]],
         "event=llm_call_started request_id=%s feature=%s provider=%s model=%s",
         request_id, feature, llm.provider, llm.model,
     )
+    lease = None
+    if _free_tier_active(settings, request):
+        identifier = request_journal_id(request)
+        if not identifier:
+            raise HTTPException(402, NO_JOURNAL_ID)
+        try:
+            lease = usage.reserve(
+                request.app.state.mongo_db,
+                identifier,
+                settings.openrouter_free_tries,
+                settings.openrouter_free_daily_cap,
+            )
+        except usage.Exhausted as error:
+            LOGGER.info(
+                "event=llm_call_refused request_id=%s feature=%s scope=%s",
+                request_id, feature, error.scope,
+            )
+            message = _FREE_TIER_WALLS[error.scope].format(
+                settings.openrouter_free_tries
+            )
+            raise HTTPException(402, message) from error
     try:
         result = await cancel_on_disconnect(request, operation)
     except HTTPException:
@@ -242,4 +296,6 @@ async def run_ai_feature(feature, operation: Callable[[], Awaitable[dict]],
         "event=llm_call_succeeded request_id=%s feature=%s duration_ms=%d",
         request_id, feature, round((time.monotonic() - started) * 1000),
     )
+    if lease is not None and isinstance(result, dict):
+        result.setdefault("meta", {})["free_tries_left"] = lease.left
     return result
