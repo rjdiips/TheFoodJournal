@@ -294,7 +294,7 @@ document.getElementById('conjureBtn').addEventListener('click',async()=>{
   if(!ingredients){ status.textContent='Add at least one ingredient to begin the experiment.'; document.getElementById('alchemistIngredients').focus(); return; }
   /* The key prompt depends on the config; do not race an early click. */
   await timeoutReady;
-  if(needsKey()){ showKeyProblem('Add your OpenRouter key for this tab to create a meal.'); status.textContent='Add your OpenRouter key for this tab to create a meal.'; return; }
+  if(needsKey()){ showKeyProblem('Add your OpenRouter key to create a meal.'); status.textContent='Add your OpenRouter key to create a meal.'; return; }
   btn.disabled=true; btn.innerHTML='<span class="spinner"></span>Creating…';
   status.textContent='Reading the fridge…';
   clearRecipeCall();
@@ -385,6 +385,8 @@ function setParseBusy(busy){
   parseBtn.innerHTML=busy?'<span class="spinner"></span>Estimating…':'Estimate nutrition';
   const manualBtn=/** @type {HTMLButtonElement | null} */ (document.getElementById('manualRowBtn'));
   if(manualBtn) manualBtn.disabled=busy;
+  const composeManualBtn=/** @type {HTMLButtonElement | null} */ (document.getElementById('composeManualBtn'));
+  if(composeManualBtn) composeManualBtn.disabled=busy;
   const saveBtn=/** @type {HTMLButtonElement | null} */ (document.getElementById('saveParsedBtn'));
   if(saveBtn) saveBtn.disabled=busy||parsedState.items.length===0;
 }
@@ -823,8 +825,8 @@ async function parseMeal(){
     return;
   }
   if(needsKey()){
-    showKeyProblem('Add your OpenRouter key for this tab to estimate nutrition.');
-    showParseError('Add your OpenRouter key for this tab to estimate nutrition.');
+    showKeyProblem('Add your OpenRouter key to estimate nutrition.');
+    showParseError('Add your OpenRouter key to estimate nutrition.');
     return;
   }
 
@@ -854,7 +856,6 @@ async function parseMeal(){
       ? `No response after ${Math.round(parseWaitMs/1000)} seconds. The model may be slow or unreachable.`
       : error.message;
     showParseError('Couldn’t itemise that: '+message);
-    revealResult('Estimate unavailable · add a row by hand to continue.','Manual entry');
   }finally{
     setParseBusy(false);
     if(parsedState.items.length) recomputeParsed();
@@ -1006,6 +1007,7 @@ const alchemistIngredients=/** @type {HTMLTextAreaElement} */ (document.getEleme
 alchemistIngredients.addEventListener('input',()=>updateCharacterCount(alchemistIngredients,'alchemistIngredientsCount'));
 updateCharacterCount(alchemistIngredients,'alchemistIngredientsCount');
 document.getElementById('parseBtn').addEventListener('click',parseMeal);
+document.getElementById('composeManualBtn').addEventListener('click',manualRow);
 document.getElementById('manualRowBtn').addEventListener('click',manualRow);
 document.getElementById('clearParsedBtn').addEventListener('click',clearParsed);
 document.getElementById('saveParsedBtn').addEventListener('click',saveParsed);

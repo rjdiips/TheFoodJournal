@@ -81,7 +81,7 @@ function paint() {
     return;
   }
   setNote(
-    saved ? 'Saved for this tab. It clears when you close the tab.' : '',
+    saved ? 'Saved. It clears when you close this browser tab.' : '',
     saved,
   );
 }

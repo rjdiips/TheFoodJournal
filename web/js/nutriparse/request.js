@@ -41,10 +41,10 @@ async function submit() {
   // A very early click must use the server's values, not the safety net.
   if (state.configReady) await state.configReady;
   if (needsKey()) {
-    showKeyProblem('Add your OpenRouter key for this tab to use Estimate and Cook.');
+    showKeyProblem('Add your OpenRouter key to use Estimate and Cook.');
     showError(
       'OpenRouter key needed',
-      'Add your own key for this tab to use Estimate and Cook. The journal keeps working without it.',
+      'Add your own key to use Estimate and Cook. The journal keeps working without it.',
       false,
     );
     announce('OpenRouter key needed.');
