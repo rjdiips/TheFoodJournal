@@ -111,6 +111,8 @@
 }
 .a-display em { color: var(--moss); font-weight: 400; }
 .a-deck { max-width: 48ch; margin: 18px 0 0; color: var(--text); font-size: 14.5px; line-height: 1.68; }
+.a-note { max-width: 42ch; margin: 34px 0 0; padding-top: 16px; border-top: 1px solid var(--line); }
+.a-note p { margin: 11px 0 0; color: var(--ink-soft); font-family: var(--serif); font-size: 15px; font-style: italic; line-height: 1.55; }
 .a-main { flex: 0 0 auto; }
 .a-footer {
   display: flex;
