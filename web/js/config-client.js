@@ -53,8 +53,8 @@
 
   function describeFallback(config) {
     const reason = config && config.error ? ` (${config.error})` : '';
-    return `The server's timeout settings could not be read${reason}. `
-      + `AI calls will wait up to ${FALLBACK_MS / 1000} seconds; the journal still works.`;
+    return `The AI settings didn’t load${reason}, so a call may wait up to ${FALLBACK_MS / 1000} seconds. `
+      + `Everything else works.`;
   }
 
   /** @returns {ClientConfig} */

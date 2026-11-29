@@ -203,7 +203,7 @@ def _client_ai_error(error, llm, own_key):
     """
     if own_key and isinstance(error, LLMRequestError) and llm.provider == "openrouter":
         if error.status in (401, 403):
-            return 401, "OpenRouter rejected the key. Check the key and try again."
+            return 401, "That key didn't work — check it and try again."
         if error.status == 402:
             return 402, (
                 "This OpenRouter key is out of credits. Add credits on OpenRouter, "

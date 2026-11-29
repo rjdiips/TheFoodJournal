@@ -317,10 +317,10 @@ document.getElementById('conjureBtn').addEventListener('click',async()=>{
   const btn=/** @type {HTMLButtonElement} */ (document.getElementById('conjureBtn'));
   const status=document.getElementById('alchemistStatus');
   const results=document.getElementById('recipeResults');
-  if(!ingredients){ status.textContent='Add at least one ingredient to begin the experiment.'; document.getElementById('alchemistIngredients').focus(); return; }
+  if(!ingredients){ status.textContent='Give me one ingredient and I’ll start.'; document.getElementById('alchemistIngredients').focus(); return; }
   /* The key prompt depends on the config; do not race an early click. */
   await timeoutReady;
-  if(needsKey()){ showKeyProblem('Add your OpenRouter key to create a meal.'); status.textContent='Add your OpenRouter key to create a meal.'; return; }
+  if(needsKey()){ showKeyProblem('Add a key to create a meal.'); status.textContent='Add a key to create a meal.'; return; }
   btn.disabled=true; btn.innerHTML='<span class="spinner"></span>Creating…';
   status.textContent='Reading the fridge…';
   clearRecipeCall();
@@ -328,7 +328,7 @@ document.getElementById('conjureBtn').addEventListener('click',async()=>{
   results.setAttribute('aria-busy','true');
   try{
     const result=await conjureRecipes(ingredients,useSoon);
-    if(!Array.isArray(result.recipes)||result.recipes.length===0) throw new Error('No recipe ideas came back. Please try again.');
+    if(!Array.isArray(result.recipes)||result.recipes.length===0) throw new Error('The fridge came back empty. Try again?');
     renderRecipes(result.recipes);
     showRecipeCall(result);
     results.removeAttribute('aria-busy');
@@ -339,7 +339,7 @@ document.getElementById('conjureBtn').addEventListener('click',async()=>{
   }catch(e){
     results.replaceChildren();
     results.removeAttribute('aria-busy');
-    status.textContent=e.name==='AbortError'?'The ideas timed out. Try again in a moment.':'That did not work: '+e.message;
+    status.textContent=e.name==='AbortError'?'That took too long — the ideas may still be coming. Give it another go.':'That didn’t work — '+e.message;
   }finally{ btn.disabled=false; btn.textContent='Create a meal'; }
 });
 
@@ -393,7 +393,7 @@ document.getElementById('undoBtn').addEventListener('click',async()=>{
     render();
     toast('Restored “'+String(entry.name||'')+'”.');
   }catch(error){
-    toast('Could not restore: '+error.message,'error');
+    toast('That didn’t restore. '+error.message,'error');
   }
 });
 
@@ -845,14 +845,12 @@ async function parseMeal(){
   clearInlineErrors();
   hideParseError();
   if(!text){
-    showInlineError(textInput,'Describe at least one food first.');
-    showParseError('Describe at least one food first.');
+    showInlineError(textInput,'Tell us what you ate first.');
     textInput.focus();
     return;
   }
   if(needsKey()){
-    showKeyProblem('Add your OpenRouter key to estimate nutrition.');
-    showParseError('Add your OpenRouter key to estimate nutrition.');
+    showKeyProblem('Add a key to estimate nutrition.');
     return;
   }
 
@@ -869,7 +867,7 @@ async function parseMeal(){
   try{
     const payload=await parseMealText(text);
     if(!payload||!Array.isArray(payload.items)||payload.items.length===0){
-      throw new Error('The model found no food in that description. Try naming the foods and portions.');
+      throw new Error('No food in there. Try naming the dishes and rough portions.');
     }
     const count=payload.items.length;
     renderParsed(payload.items,`${count} ${count===1?'item':'items'} · edit any number before saving`,'The plate',true);
@@ -879,9 +877,9 @@ async function parseMeal(){
     parsedState.items=[];
     resetParsedTotals();
     const message=error.name==='AbortError'
-      ? `No response after ${Math.round(parseWaitMs/1000)} seconds. The model may be slow or unreachable.`
-      : error.message;
-    showParseError('Couldn’t itemise that: '+message);
+      ? `That took too long (${Math.round(parseWaitMs/1000)} seconds) — the model may be busy. Give it another go.`
+      : 'That plate didn’t come through. '+error.message;
+    showParseError(message);
   }finally{
     setParseBusy(false);
     if(parsedState.items.length) recomputeParsed();
@@ -961,7 +959,7 @@ async function saveParsed(){
   }
   const blank=parsedState.items.findIndex(item=>!String(item.name||'').trim());
   if(blank!==-1){
-    toast(`Item ${blank+1} needs a name before it can be saved.`,'error');
+    toast(`Give item ${blank+1} a name and it can join the record.`,'success');
     const inputs=/** @type {NodeListOf<HTMLElement>} */ (document.querySelectorAll('#parsedRows .a-cell--name input'));
     if(inputs[blank]) inputs[blank].focus();
     return;
@@ -985,6 +983,9 @@ async function saveParsed(){
 
   const editId=parsedState.editId;
   const editing=editId!==null && editId!==undefined;
+  const calories=entries.reduce((sum,entry)=>sum+entry.calories,0);
+  const word=entries.length===1?'item':'items';
+  const when=dateStr===today()?'':` for ${dayNum(dateStr)} ${monthShort(dateStr)}`;
   const saveBtn=/** @type {HTMLButtonElement} */ (document.getElementById('saveParsedBtn'));
   saveBtn.disabled=true;
   saveBtn.innerHTML='<span class="spinner"></span>Saving…';
@@ -995,12 +996,12 @@ async function saveParsed(){
   }catch(error){
     saveBtn.disabled=false;
     saveBtn.textContent=editing?'Save changes':'Save to the record';
-    toast('Could not save: '+error.message,'error');
+    toast('That didn’t save. '+error.message,'error');
     return;
   }
   toast(editing
-    ? `Updated ${entries.length} ${entries.length===1?'item':'items'} on ${dateStr}.`
-    : `Saved ${entries.length} ${entries.length===1?'item':'items'} to ${meal} on ${dateStr}.`,'success');
+    ? `Updated ${entries.length} ${word}${when} — ${fmt(calories)} calories.`
+    : `${cap(meal)} saved${when} — ${entries.length} ${word}, ${fmt(calories)} calories.`,'success');
   await animateResult(false);
   clearParsed();
   render();
@@ -1070,6 +1071,7 @@ function showInlineError(input,msg){
   input.classList.add('has-error');
   const err=document.createElement('span');
   err.className='field-error';
+  err.setAttribute('role','alert');
   err.textContent=msg;
   input.parentNode.insertBefore(err,input.nextSibling);
 }
@@ -1179,7 +1181,7 @@ async function deleteEntry(id){
   try{
     applyData(await removeEntry(id));
   }catch(error){
-    toast('Could not delete: '+error.message,'error');
+    toast('That didn’t delete. '+error.message,'error');
     /* The row may already be mid-exit; put it back. */
     render();
     return;
@@ -1269,19 +1271,18 @@ function renderSummary(){
   document.getElementById('todayCalories').textContent=fmt(tt.calories);
   document.getElementById('todayGoal').textContent=fmt(goal);
   document.getElementById('todayDeck').textContent=tt.count===0
-    ? 'Nothing logged yet. The page is open — add the first thing you actually ate.'
-    : `${tt.count} ${tt.count===1?'item':'items'} logged, ${fmt(tt.calories)} calories. ` +
-      (remaining>0
-        ? `There is room left for something good — ${fmt(remaining)} calories of it.`
-        : `You are ${fmt(Math.abs(remaining))} over today’s target. Tomorrow is a fresh page.`);
-  document.getElementById('todayPct').textContent=`${Math.round(pct)}% of daily target`;
-  document.getElementById('todayRemaining').textContent=remaining>=0?`${fmt(remaining)} left`:`${fmt(Math.abs(remaining))} over`;
+    ? 'Nothing here yet. Add the first thing you ate.'
+    : (remaining>0
+        ? `${fmt(remaining)} left — room for something good.`
+        : `${fmt(Math.abs(remaining))} over today. Tomorrow starts fresh.`);
+  document.getElementById('todayPct').textContent=`${Math.round(pct)}% of today’s target`;
+  document.getElementById('todayRemaining').textContent=remaining>=0?`${fmt(remaining)} to go`:`${fmt(Math.abs(remaining))} over`;
   document.getElementById('todayProtein').textContent=fmt(tt.protein);
   document.getElementById('todayCarbs').textContent=fmt(tt.carbs);
   document.getElementById('todayFat').textContent=fmt(tt.fat);
   renderMacroPlate(tt);
   document.getElementById('todayTarget').textContent=fmt(goal);
-  document.getElementById('todayTargetNote').textContent=`calories · ${Math.round(pct)}% used`;
+  document.getElementById('todayTargetNote').textContent='calories a day';
   const bar=document.getElementById('todayProgressBar');
   bar.style.width=pct+'%';
   bar.parentElement.setAttribute('aria-valuenow',String(Math.round(pct)));
@@ -1291,14 +1292,14 @@ function renderSummary(){
 function renderGoal(){
   const input=/** @type {HTMLInputElement} */ (document.getElementById('goalInput'));
   if(document.activeElement!==input) input.value=String(data.calorie_goal);
-  document.getElementById('goalStatus').textContent='Current daily calorie goal: '+fmt(data.calorie_goal)+'.';
+  document.getElementById('goalStatus').textContent='Your target is '+fmt(data.calorie_goal)+' calories a day.';
   const goal=data.calorie_goal;
   const tt=totalsForDate(data.entries,today());
   const pct=goal>0?Math.min(100,(tt.calories/goal)*100):0;
   const remaining=goal-tt.calories;
   document.getElementById('goalFigure').textContent=fmt(goal);
   document.getElementById('goalTodayCalories').textContent=`${fmt(tt.calories)} eaten today`;
-  document.getElementById('goalRemaining').textContent=remaining>=0?`${fmt(remaining)} remaining`:`${fmt(Math.abs(remaining))} over`;
+  document.getElementById('goalRemaining').textContent=remaining>=0?`${fmt(remaining)} to go`:`${fmt(Math.abs(remaining))} over`;
   const bar=document.getElementById('goalProgressBar');
   bar.style.width=pct+'%';
   bar.parentElement.setAttribute('aria-valuenow',String(Math.round(pct)));
@@ -1308,17 +1309,17 @@ document.getElementById('saveGoal').addEventListener('click', async ()=>{
   const g=parseFloat(/** @type {HTMLInputElement} */ (document.getElementById('goalInput')).value);
   const goalInput=/** @type {HTMLInputElement} */ (document.getElementById('goalInput'));
   clearInlineErrors();
-  if(isNaN(g)||g<1){ showInlineError(goalInput,'Value must be at least 1.'); goalInput.focus(); return; }
+  if(isNaN(g)||g<1){ showInlineError(goalInput,'Give the target a number above zero.'); goalInput.focus(); return; }
   try{
     applyData(await setGoal(Math.round(g)));
   }catch(error){
-    toast('Could not save the goal: '+error.message,'error');
+    toast('That didn’t save. '+error.message,'error');
     return;
   }
   /* render() repaints the status line, so set the confirmation after it. */
   render();
-  document.getElementById('goalStatus').textContent='Daily calorie goal set to '+fmt(data.calorie_goal)+'.';
-  toast('Daily goal updated to '+fmt(data.calorie_goal)+' calories.','success');
+  document.getElementById('goalStatus').textContent='Target set to '+fmt(data.calorie_goal)+' calories a day.';
+  toast('Target set to '+fmt(data.calorie_goal)+' calories a day.','success');
 });
 
 /** @type {NodeListOf<HTMLElement>} */ (document.querySelectorAll('[data-goal-preset]')).forEach(btn=>btn.addEventListener('click',()=>{
@@ -1352,22 +1353,22 @@ document.getElementById('restoreIdBtn').addEventListener('click',async()=>{
     applyData(await read());
     journalIdInput.value=ensureJournalId();
     render();
-    restoreStatus.textContent='Opened the journal for that id.';
+    restoreStatus.textContent='Journal opened.';
     toast('Journal restored.','success');
   }catch(error){
-    restoreStatus.textContent=error.message;
+    restoreStatus.textContent='That id didn’t open. '+error.message;
   }
 });
 
 document.getElementById('deleteJournalBtn').addEventListener('click',async()=>{
-  if(!confirm('Delete this browser’s journal, including its daily goal? This cannot be undone.')) return;
+  if(!confirm('Delete this journal? Every meal and the daily goal go with it. This can’t be undone.')) return;
   try{
     applyData(await wipeJournal());
     render();
-    restoreStatus.textContent='This browser’s journal was deleted.';
+    restoreStatus.textContent='Journal deleted. A fresh one starts now.';
     toast('Journal deleted.','success');
   }catch(error){
-    restoreStatus.textContent='Could not delete: '+error.message;
+    restoreStatus.textContent='That didn’t delete. '+error.message;
   }
 });
 
@@ -1392,10 +1393,10 @@ async function boot(){
       applyData(await read());
       const claim=await claimBrowserEntries(data);
       if(claim.document) applyData(claim.document);
-      if(claim.moved) toast(`Moved ${claim.moved} ${claim.moved===1?'entry':'entries'} from this browser to the server.`,'success');
-      if(claim.skipped) toast(`${claim.skipped} saved ${claim.skipped===1?'entry':'entries'} could not be read, so they were left in this browser.`,'error');
+      if(claim.moved) toast(`Moved ${claim.moved} ${claim.moved===1?'entry':'entries'} from this browser into your journal.`,'success');
+      if(claim.skipped) toast(`${claim.skipped} ${claim.skipped===1?'entry':'entries'} couldn’t be read, so they stayed in this browser.`,'error');
     }catch(error){
-      toast('Could not reach the journal: '+error.message,'error');
+      toast('The journal didn’t load. Check your connection — your entries are safe on the server.','error');
     }
   })();
   /* Neither request can block the other: the journal renders as soon as its

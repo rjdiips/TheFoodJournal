@@ -1077,7 +1077,7 @@ class TestBrowserKey(ApiTestCase):
             "/api/parse", json={"text": "dal"}, headers=self.browser_headers()
         )
         self.assert_error(
-            response, 401, "OpenRouter rejected the key. Check the key and try again."
+            response, 401, "That key didn't work — check it and try again."
         )
 
     def test_a_rejected_server_key_keeps_its_previous_error(self):

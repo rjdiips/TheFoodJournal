@@ -98,7 +98,7 @@ function paint() {
     return;
   }
   setNote(
-    saved ? 'Saved. It clears when you close this browser tab.' : '',
+    saved ? 'Saved for this tab. It clears when you close it.' : '',
     saved,
   );
 }
@@ -114,7 +114,7 @@ function openKeySettings() {
 /** Open the Key tab with the reason the last AI call was refused. */
 export function showKeyProblem(message) {
   if (!mounted) return;
-  problem = trimmed(message) || 'OpenRouter could not use the saved key.';
+  problem = trimmed(message) || 'That key didn’t work.';
   openKeySettings();
 }
 
@@ -179,7 +179,7 @@ export function mountKeySettings(slot, options = {}) {
     event.preventDefault();
     const value = trimmed(input?.value);
     if (!value) {
-      setNote('Paste your OpenRouter key first.');
+      setNote('Paste your key first.');
       input?.focus();
       return;
     }

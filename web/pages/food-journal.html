@@ -38,13 +38,13 @@
         <div class="a-lead__copy">
           <span class="kicker">Today &middot; <span id="summaryDate"></span></span>
           <h1 class="a-display">A day of<br /><em>small</em> decisions.</h1>
-          <p class="a-deck" id="todayDeck">Nothing logged yet. The page is open.</p>
+          <p class="a-deck" id="todayDeck">Nothing here yet. Add the first thing you ate.</p>
           <div class="a-progress">
             <div class="a-progress__num"><strong id="todayCalories">0</strong><span>of <span id="todayGoal">2,000</span> calories</span></div>
             <div class="a-progress__bar" role="progressbar" aria-label="Today's calorie goal progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i id="todayProgressBar" style="width:0%"></i></div>
-            <div class="a-progress__meta"><span id="todayPct">0% of daily target</span><span id="todayRemaining">2,000 left</span></div>
+            <div class="a-progress__meta"><span id="todayPct">0% of today&rsquo;s target</span><span id="todayRemaining">2,000 to go</span></div>
           </div>
-          <p class="a-start-here">Start here: <button type="button" data-tab="add">log what you ate</button>, or <button type="button" data-tab="alchemist">create a meal</button> to save a recipe.</p>
+          <p class="a-start-here">Start here: <button type="button" data-tab="add">log what you ate</button>, or <button type="button" data-tab="alchemist">create a meal</button> from what&rsquo;s in the fridge.</p>
         </div>
         <div class="a-lead__plate">
           <div class="macro-plate" id="macroPlate" role="img" aria-label="Today's macro split">
@@ -71,7 +71,7 @@
 
       <section class="a-target">
         <div><span class="kicker">The daily target</span>
-          <div class="a-target__line"><strong id="todayTarget">2,000</strong><span id="todayTargetNote">calories &middot; 0% used</span></div>
+          <div class="a-target__line"><strong id="todayTarget">2,000</strong><span id="todayTargetNote">calories a day</span></div>
         </div>
         <button type="button" class="btn-line" data-tab="goal">Adjust the target &rarr;</button>
       </section>
@@ -182,15 +182,15 @@
         </div>
         <div id="entryBody" class="a-days"></div>
         <div id="emptyState" class="a-empty-state">
-          <span class="kicker">No entries yet</span>
-          <p>Log your first meal to begin the record.</p>
+          <span class="kicker">Nothing here yet</span>
+          <p>Log your first meal and the record starts.</p>
           <button type="button" class="btn-line" data-tab="add">Log a meal &rarr;</button>
         </div>
-        <p id="noResults" class="a-empty" hidden>No entries match that search.</p>
+        <p id="noResults" class="a-empty" hidden>Nothing matches that search.</p>
 
         <details class="a-restore">
           <summary>Restore or delete this journal</summary>
-          <p class="a-restore__note">This browser keeps its own journal. Save its id to open the same record in another browser.</p>
+          <p class="a-restore__note">This browser holds its own journal. Copy the id below to open the same record elsewhere.</p>
           <label class="field" for="journalIdInput"><span>Journal id</span><input id="journalIdInput" maxlength="32" autocomplete="off" spellcheck="false" /></label>
           <div class="a-restore__actions">
             <button id="restoreIdBtn" class="btn-line" type="button">Open this journal</button>
@@ -209,7 +209,7 @@
           <p class="a-deck">A steady number to steer by. Adjust it when your days change; the record will follow.</p>
           <div class="a-goal__figure"><strong id="goalFigure">2,000</strong><span>calories a day</span></div>
           <div class="a-progress__bar a-goal__bar" role="progressbar" aria-label="Today's calorie goal progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i id="goalProgressBar" style="width:0%"></i></div>
-          <div class="a-progress__meta"><span id="goalTodayCalories">0 eaten today</span><span id="goalRemaining">2,000 remaining</span></div>
+          <div class="a-progress__meta"><span id="goalTodayCalories">0 eaten today</span><span id="goalRemaining">2,000 to go</span></div>
         </div>
         <aside class="a-goal__editor">
           <span class="kicker">Adjust the target</span>
