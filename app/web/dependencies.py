@@ -275,6 +275,9 @@ async def run_ai_feature(feature, operation: Callable[[], Awaitable[dict]],
         result = await cancel_on_disconnect(request, operation)
     except HTTPException:
         # A disconnected client is not an AI failure; let its status through.
+        # The answer never arrived, so the visitor keeps the try.
+        if lease is not None:
+            lease.release_visitor()
         raise
     except RuntimeError as error:
         LOGGER.warning(
@@ -282,6 +285,13 @@ async def run_ai_feature(feature, operation: Callable[[], Awaitable[dict]],
             request_id, feature, round((time.monotonic() - started) * 1000), error,
             f" diagnostic={error.diagnostic}" if isinstance(error, LLMRequestError) else "",
         )
+        if lease is not None:
+            # No HTTP response at all means the request never reached OpenRouter,
+            # so the day is refunded too; any response keeps the day charged.
+            if isinstance(error, LLMRequestError) and error.status is None:
+                lease.release_all()
+            else:
+                lease.release_visitor()
         status, message = _client_ai_error(
             error, llm, getattr(request.state, "browser_key", False)
         )
@@ -291,10 +301,13 @@ async def run_ai_feature(feature, operation: Callable[[], Awaitable[dict]],
             "event=llm_call_failed request_id=%s feature=%s duration_ms=%d error=unexpected_exception",
             request_id, feature, round((time.monotonic() - started) * 1000),
         )
+        if lease is not None:
+            lease.release_visitor()
         raise HTTPException(502, "AI request failed unexpectedly") from error
     LOGGER.info(
-        "event=llm_call_succeeded request_id=%s feature=%s duration_ms=%d",
+        "event=llm_call_succeeded request_id=%s feature=%s duration_ms=%d free_tries_left=%s",
         request_id, feature, round((time.monotonic() - started) * 1000),
+        lease.left if lease else "-",
     )
     if lease is not None and isinstance(result, dict):
         result.setdefault("meta", {})["free_tries_left"] = lease.left

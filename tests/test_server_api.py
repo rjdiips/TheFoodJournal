@@ -51,6 +51,7 @@ try:
     import app.main as main_module
     from app.main import create_app
     from app.services import nutrition, recipes
+    from app.services.llm import LLMRequestError
     from app.web.routers import ai, images
 except Exception as error:  # pragma: no cover - only without the API dependencies
     TestClient = None
@@ -1356,6 +1357,31 @@ class TestFreeTries(ApiTestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.json()["meta"].get("free_tries_left"), None)
         self.assertIsNone(self.mongo_db[usage.COLLECTION].find_one())
+
+    def failing(self, status):
+        async def parse_stub(text, env, transport):
+            raise LLMRequestError("The provider failed", "diagnostic", status=status)
+
+        ai.parse_meal = parse_stub
+
+    def test_a_provider_failure_refunds_the_visitor_and_keeps_the_day_charged(self):
+        self.failing(502)
+        self.assertEqual(self.parse().status_code, 502)
+        day = usage.day_key()
+        self.assertEqual(self.used(f"j:{store.DEFAULT_JOURNAL_ID}:{day}"), 0)
+        self.assertEqual(self.used(f"d:{day}"), 1)
+
+    def test_a_call_that_never_reached_the_provider_refunds_both(self):
+        self.failing(None)
+        self.assertEqual(self.parse().status_code, 502)
+        day = usage.day_key()
+        self.assertEqual(self.used(f"j:{store.DEFAULT_JOURNAL_ID}:{day}"), 0)
+        self.assertEqual(self.used(f"d:{day}"), 0)
+
+    def test_the_success_log_reports_the_remaining_tries(self):
+        with self.assertLogs("nutriparse.llm", level="INFO") as logs:
+            self.parse()
+        self.assertTrue(any("free_tries_left=2" in line for line in logs.output), logs.output)
 
 
 if __name__ == "__main__":
