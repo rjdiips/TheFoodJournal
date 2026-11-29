@@ -291,6 +291,7 @@ class TestRuntimeConfig(ApiTestCase):
             "cook_timeout_ms": milliseconds(DEFAULT_COOK_TIMEOUT),
             "image_timeout_ms": milliseconds(IMAGE_TIMEOUT),
             "key_required": True,
+            "free_tries": 0,
         })
 
     def test_the_response_is_not_cached(self):
