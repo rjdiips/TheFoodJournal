@@ -62,8 +62,31 @@ function activateTab(name){
   active.classList.add('active'); active.setAttribute('aria-selected','true');
   document.getElementById('panel-'+name).classList.add('active');
   document.title='The Food Journal — '+active.textContent.trim().replace(/^\d{2}/,'');
+  centerTab(active);
   render();
 }
+
+/* On a phone the tab bar scrolls sideways, so bring the chosen tab into view.
+   Only the bar moves; the page does not jump. */
+function centerTab(active){
+  const nav=active.closest('.a-nav');
+  if(!nav||nav.scrollWidth<=nav.clientWidth) return;
+  const reduced=window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const delta=active.getBoundingClientRect().left-nav.getBoundingClientRect().left-(nav.clientWidth-active.offsetWidth)/2;
+  nav.scrollTo({left:Math.max(0,nav.scrollLeft+delta),behavior:reduced?'auto':'smooth'});
+}
+
+/* Fade whichever end of the tab bar still hides a tab. */
+const navBar=document.querySelector('.a-nav');
+function paintNavFades(){
+  if(!navBar) return;
+  navBar.classList.toggle('fade-left',navBar.scrollLeft>1);
+  navBar.classList.toggle('fade-right',navBar.scrollLeft+navBar.clientWidth<navBar.scrollWidth-1);
+}
+navBar?.addEventListener('scroll',paintNavFades,{passive:true});
+addEventListener('resize',paintNavFades);
+if(document.fonts) document.fonts.ready.then(paintNavFades);
+paintNavFades();
 
 /** @type {NodeListOf<HTMLElement>} */ (document.querySelectorAll('[data-tab]')).forEach(el=>el.addEventListener('click',()=>activateTab(el.dataset.tab)));
 

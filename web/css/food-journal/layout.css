@@ -47,17 +47,39 @@
 .a-tagline { display: none; }
 .a-nav {
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   justify-content: flex-start;
   gap: 2px;
   margin-top: 6px;
   margin-bottom: 32px;
   padding: 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
   border-top: 1px solid var(--line);
   border-bottom: 1px solid var(--line);
 }
+.a-nav::-webkit-scrollbar { display: none; }
+/* The bar scrolls sideways on narrow screens. Fade the edge that still hides
+   a tab, so the row reads as scrollable rather than as a clipped mistake. */
+.a-nav.fade-left,
+.a-nav.fade-right {
+  -webkit-mask-image: linear-gradient(to right, transparent 0, #000 26px);
+  mask-image: linear-gradient(to right, transparent 0, #000 26px);
+}
+.a-nav.fade-right {
+  -webkit-mask-image: linear-gradient(to left, transparent 0, #000 26px);
+  mask-image: linear-gradient(to left, transparent 0, #000 26px);
+}
+.a-nav.fade-left.fade-right {
+  -webkit-mask-image: linear-gradient(to right, transparent 0, #000 26px,
+    #000 calc(100% - 26px), transparent 100%);
+  mask-image: linear-gradient(to right, transparent 0, #000 26px,
+    #000 calc(100% - 26px), transparent 100%);
+}
 .a-nav__item {
   display: flex;
+  flex: 0 0 auto;
   align-items: baseline;
   gap: 7px;
   margin-bottom: -1px;
@@ -71,6 +93,7 @@
   text-transform: uppercase;
   transition: color .15s, border-color .15s;
 }
+.a-nav__item:focus-visible { outline-offset: -2px; }
 .a-nav__num { color: var(--faint); font-size: 8px; letter-spacing: .1em; }
 .a-nav__item:hover { color: var(--ink); }
 .a-nav__item.is-active, .a-nav__item.active { border-bottom-color: var(--ink); color: var(--ink); }

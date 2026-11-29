@@ -22,7 +22,8 @@
   .a-header { gap: 8px 16px; padding-top: 18px; padding-bottom: 10px; }
   .a-header__meta { justify-content: flex-start; }
   .a-masthead__title { font-size: clamp(28px, 7vw, 36px); }
-  .a-nav { margin-bottom: 28px; }
+  .a-nav { margin-bottom: 28px; gap: 0; }
+  .a-nav__item { padding: 10px 9px; white-space: nowrap; font-size: 9px; }
   .recipe-card { grid-template-columns: minmax(0, 1fr); }
   .recipe-media { min-height: 0; aspect-ratio: 16 / 10; }
   .recipe-body { padding: 20px 22px; }
@@ -114,8 +115,6 @@
   .a-masthead__rule { display: none; }
   .a-masthead__title { font-size: clamp(28px, 7vw, 36px); }
   .a-tagline { font-size: 12.5px; margin-bottom: 18px; }
-  .a-nav { justify-content: flex-start; flex-wrap: wrap; overflow: visible; margin-bottom: 26px; padding: 0; gap: 0; }
-  .a-nav__item { padding: 10px 9px; white-space: nowrap; font-size: 9px; }
   .a-display { font-size: clamp(32px, 9vw, 44px); }
   .a-progress__num { flex-wrap: wrap; gap: 4px 10px; }
   .a-progress__num strong { font-size: 58px; }
