@@ -82,10 +82,7 @@
         <div class="a-log__intro">
           <span class="kicker">Add to the record</span>
           <h1 class="a-display">What did<br /><em>you</em> eat?</h1>
-          <p class="a-deck">Write it plainly, the way you&rsquo;d tell a friend. The model splits your words into foods, and every number stays editable before it reaches the record.</p>
-          <div class="a-editorial-note"><span class="kicker">A note</span>
-            <p>Log the thing you actually ate, not the thing you meant to. The record is more useful that way.</p>
-          </div>
+          <p class="a-deck">The model splits your words into foods. Every number stays editable before it reaches the record.</p>
         </div>
 
         <div class="a-compose">
@@ -209,7 +206,6 @@
         <div class="a-goal__main">
           <span class="kicker">The daily allowance</span>
           <h1 class="a-display">A target,<br /><em>not a verdict.</em></h1>
-          <p class="a-deck">A steady number to steer by. Adjust it when your days change; the record will follow.</p>
           <div class="a-goal__figure"><strong id="goalFigure">2,000</strong><span>calories a day</span></div>
           <div class="a-progress__bar a-goal__bar" role="progressbar" aria-label="Today's calorie goal progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i id="goalProgressBar" style="width:0%"></i></div>
           <div class="a-progress__meta"><span id="goalTodayCalories">0 eaten today</span><span id="goalRemaining">2,000 remaining</span></div>
@@ -234,10 +230,7 @@
           <div>
             <span class="kicker">The fridge is a laboratory</span>
             <h1 class="a-display">Tell us what&rsquo;s<br /><em>in your fridge.</em></h1>
-            <p class="a-deck">Name your ingredients. I&rsquo;ll turn them into something less mysterious than &ldquo;bits in a bowl.&rdquo;</p>
-            <div class="a-editorial-note"><span class="kicker">A note</span>
-              <p>Start with what you have. The ideas are suggestions; make them your own.</p>
-            </div>
+            <p class="a-deck">The model suggests a recipe from the ingredients you have.</p>
           </div>
           <div class="a-alch__panel">
             <label class="field a-alch__counted-field" for="alchemistIngredients"><span>What have you got? <small class="a-compose__count"><span id="alchemistIngredientsCount">0</span>/500</small></span><textarea id="alchemistIngredients" maxlength="500" placeholder="e.g. cooked rice, eggs, half a bell pepper, spinach"></textarea></label>
@@ -286,13 +279,8 @@
     <div id="panel-settings" class="section" role="tabpanel" aria-labelledby="tab-settings">
       <section class="a-settings">
         <div>
-          <span class="kicker">The model key</span>
-          <h1 class="a-display">Your key,<br /><em>your meals.</em></h1>
-          <p class="a-deck">Estimate, on Log a meal, and Cook, on Create a meal, are the two AI calls here. A key you paste stays in this browser tab, is sent only with those two, and is gone when you close the tab.</p>
-          <div class="a-editorial-note"><span class="kicker">A note</span>
-            <p>No account and no login. The journal never needs it, and nothing here is kept by the server.</p>
-            <p id="freeModelNote" hidden>Free tries run on an OpenRouter free model, which may log your prompts. With your own key, those requests are on your account instead.</p>
-          </div>
+          <h1 class="a-display">OpenRouter key</h1>
+          <p class="a-deck">Estimate and Cook use it. It stays in this tab until you close it.</p>
         </div>
         <div id="keySlot"></div>
       </section>

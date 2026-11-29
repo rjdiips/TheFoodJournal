@@ -26,7 +26,6 @@ export const el = {
   configNotice: document.getElementById('configNotice'),
   configNoticeMsg: document.getElementById('configNoticeMsg'),
   keySlot: document.getElementById('keySlot'),
-  freeModelNote: document.getElementById('freeModelNote'),
   error: document.getElementById('error'),
   errorTitle: document.getElementById('errorTitle'),
   errorMsg: document.getElementById('errorMsg'),

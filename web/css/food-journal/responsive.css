@@ -2,7 +2,6 @@
 @media (max-width: 1080px) {
   .a-lead { gap: 36px; }
   .a-log, .a-settings, .a-alch__grid { gap: 38px; }
-  .a-editorial-note { margin-top: 24px; }
   .a-goal { gap: 40px; }
 }
 

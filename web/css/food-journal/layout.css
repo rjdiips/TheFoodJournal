@@ -226,8 +226,6 @@
 /* Log */
 .a-log, .a-settings { display: grid; grid-template-columns: minmax(0, .95fr) minmax(0, 1.05fr); gap: 56px; padding-top: 6px; align-items: start; }
 .a-log__intro { display: flex; flex-direction: column; align-items: flex-start; }
-.a-editorial-note { max-width: 34ch; margin-top: 42px; padding-top: 18px; border-top: 1px solid var(--line); }
-.a-editorial-note p { margin: 7px 0 0; color: var(--muted); font-family: var(--serif); font-size: 14px; font-style: italic; line-height: 1.6; }
 .a-form {
   padding: 30px 32px;
   border: 1px solid var(--line);

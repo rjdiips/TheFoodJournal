@@ -1384,8 +1384,6 @@ async function loadTimeouts(){
     freeTries:timeoutConfig.freeTries,
     open:()=>activateTab('settings'),
   });
-  const freeNote=document.getElementById('freeModelNote');
-  if(freeNote) freeNote.hidden=!(timeoutConfig.freeTries>0);
 }
 
 async function boot(){

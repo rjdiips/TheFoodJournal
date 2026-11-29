@@ -18,15 +18,6 @@
 
 .npkey-form { display: flex; flex-direction: column; }
 .npkey-field { display: block; }
-.npkey-field > span {
-  display: block;
-  margin-bottom: 5px;
-  color: var(--muted);
-  font-size: 9.5px;
-  font-weight: 800;
-  letter-spacing: .12em;
-  text-transform: uppercase;
-}
 .npkey-field input {
   width: 100%;
   padding: 10px 12px;

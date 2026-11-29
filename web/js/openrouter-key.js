@@ -153,7 +153,7 @@ export function mountKeySettings(slot, options = {}) {
         own model, so Estimate and Cook need no key. Nothing here is sent to OpenRouter.</p>`
     : `<p class="npkey-hint npkey-tries" hidden></p>
       <form class="npkey-form" novalidate>
-      <label class="npkey-field"><span>OpenRouter key</span>
+      <label class="npkey-field"><span class="sr-only">OpenRouter key</span>
         <input type="password" spellcheck="false" autocomplete="off"
           placeholder="${PLACEHOLDER_EMPTY}" aria-describedby="npKeyNote" />
       </label>
