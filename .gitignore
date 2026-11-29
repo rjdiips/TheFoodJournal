@@ -33,3 +33,6 @@ node_modules/
 
 # Local scratch notes and ticket drafts
 .scratch/
+
+# Local plans and design notes
+docs/
