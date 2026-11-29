@@ -1019,6 +1019,14 @@ mealText.addEventListener('input',()=>{
     mealText.focus();
   });
 });
+
+/* The invitation's chips also carry you to the form they fill. */
+/** @type {NodeListOf<HTMLElement>} */ (document.querySelectorAll('#todayInvite [data-example]')).forEach(chip=>{
+  chip.addEventListener('click',()=>{
+    activateTab('add');
+    mealText.focus();
+  });
+});
 /** @type {NodeListOf<HTMLElement>} */ (document.querySelectorAll('[data-ingredients]')).forEach(chip=>{
   chip.addEventListener('click',()=>{
     const ingredients=/** @type {HTMLTextAreaElement} */ (document.getElementById('alchemistIngredients'));
@@ -1230,13 +1238,9 @@ function renderTodayMenu(t){
   const wrap=document.getElementById('todayMenu');
   wrap.replaceChildren();
   const entries=data.entries.filter(e=>e.date===today());
-  if(entries.length===0){
-    addText(wrap,'p','Nothing logged yet. Even a handful of almonds counts.','a-empty');
-  }else{
-    entries.forEach(e=>wrap.appendChild(entryRow(e,false)));
-  }
+  entries.forEach(e=>wrap.appendChild(entryRow(e,false)));
+  document.getElementById('todayMenuSection').hidden=t.count===0;
   document.getElementById('todayMenuNote').textContent=`${t.count} ${t.count===1?'entry':'entries'} · ${fmt(t.calories)} kcal`;
-  document.getElementById('todayMenuNote').hidden=t.count===0;
 }
 
 function renderMacroPlate(t){
@@ -1268,6 +1272,9 @@ function renderSummary(){
   const remaining=goal-tt.calories;
   const dateText=longDate(today());
   document.getElementById('headerDate').textContent=dateText;
+  const empty=tt.count===0;
+  document.getElementById('todayInvite').hidden=!empty;
+  document.getElementById('todayStats').hidden=empty;
   document.getElementById('todayCalories').textContent=fmt(tt.calories);
   document.getElementById('todayGoal').textContent=fmt(goal);
   const deck=document.getElementById('todayDeck');
@@ -1278,6 +1285,8 @@ function renderSummary(){
   document.getElementById('todayCarbs').textContent=fmt(tt.carbs);
   document.getElementById('todayFat').textContent=fmt(tt.fat);
   renderMacroPlate(tt);
+  document.getElementById('todayTarget').textContent=fmt(goal);
+  document.getElementById('todayTargetNote').textContent=`calories · ${Math.round(pct)}% used`;
   const bar=document.getElementById('todayProgressBar');
   bar.style.width=pct+'%';
   bar.parentElement.setAttribute('aria-valuenow',String(Math.round(pct)));

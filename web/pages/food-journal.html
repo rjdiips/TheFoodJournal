@@ -38,13 +38,24 @@
         <div class="a-lead__copy">
           <span class="kicker">Today</span>
           <h1 class="a-display">A day of<br /><em>small</em> decisions.</h1>
-          <p class="a-deck" id="todayDeck" hidden></p>
-          <div class="a-progress">
-            <div class="a-progress__num"><strong id="todayCalories">0</strong><span>of <span id="todayGoal">2,000</span> calories</span></div>
-            <div class="a-progress__bar" role="progressbar" aria-label="Today's calorie goal progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i id="todayProgressBar" style="width:0%"></i></div>
-            <div class="a-progress__meta a-progress__meta--end"><span id="todayRemaining">2,000 to go</span></div>
+          <div id="todayInvite" class="a-invite">
+            <p class="a-invite__line">Nothing logged yet. Start with what you actually ate — the numbers can wait.</p>
+            <button type="button" class="btn-ink" data-tab="add">Log your first meal</button>
+            <div class="a-examples" aria-label="Example descriptions">
+              <span class="kicker">Try</span>
+              <button type="button" class="a-example" data-example="eggs on sourdough toast and a flat white">eggs on toast</button>
+              <button type="button" class="a-example" data-example="grilled chicken, rice, and a green salad">chicken, rice, salad</button>
+            </div>
           </div>
-          <p class="a-start-here">Start here: <button type="button" data-tab="add">log what you ate</button>, or <button type="button" data-tab="alchemist">create a meal</button> from what&rsquo;s in the fridge.</p>
+          <div id="todayStats" hidden>
+            <p class="a-deck" id="todayDeck" hidden></p>
+            <div class="a-progress">
+              <div class="a-progress__num"><strong id="todayCalories">0</strong><span>of <span id="todayGoal">2,000</span> calories</span></div>
+              <div class="a-progress__bar" role="progressbar" aria-label="Today's calorie goal progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i id="todayProgressBar" style="width:0%"></i></div>
+              <div class="a-progress__meta a-progress__meta--end"><span id="todayRemaining">2,000 to go</span></div>
+            </div>
+            <p class="a-start-here">Start here: <button type="button" data-tab="add">log what you ate</button>, or <button type="button" data-tab="alchemist">create a meal</button> from what&rsquo;s in the fridge.</p>
+          </div>
         </div>
         <div class="a-lead__plate">
           <div class="macro-plate" id="macroPlate" role="img" aria-label="Today's macro split">
@@ -64,13 +75,15 @@
         </div>
       </section>
 
-      <section class="a-section">
+      <section class="a-section" id="todayMenuSection">
         <div class="a-section__head"><span class="kicker">The day&rsquo;s menu</span><span class="a-section__note" id="todayMenuNote">0 entries &middot; 0 kcal</span></div>
         <div id="todayMenu"></div>
       </section>
 
       <section class="a-target">
-        <span class="kicker">Your allowance</span>
+        <div><span class="kicker">The daily target</span>
+          <div class="a-target__line"><strong id="todayTarget">2,000</strong><span id="todayTargetNote">calories &middot; 0% used</span></div>
+        </div>
         <button type="button" class="btn-line" data-tab="goal">Adjust the target &rarr;</button>
       </section>
     </div>
