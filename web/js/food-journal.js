@@ -132,15 +132,29 @@ function recipePlate(index){
   plate.className='plate plate--'+['green','amber','rose'][index%3];
   plate.setAttribute('role','img');
   plate.setAttribute('aria-label','Illustrated plate study for recipe '+(index+1));
-  addText(plate,'span','Plate study '+String(index+1).padStart(2,'0'),'plate__tag');
   return plate;
 }
 
+/* The plate study is square artwork, so let it cover the media box like an
+   image instead of stretching with it; the box clips the overflow. */
+function attachPlate(media,index){
+  media.classList.add('recipe-media--plate');
+  media.appendChild(recipePlate(index));
+}
+
 let recipeImageQueue=Promise.resolve();
+/* The recipe call and its image calls, kept for the ledger under the results. */
+/** @type {Array<{title:string,status:string,ms:number|null}|null>|null} */
+let recipeImageRuns=null;
+let recipeCallRun=0;
 
 function renderRecipes(recipes){
   const results=document.getElementById('recipeResults');
   results.replaceChildren();
+  const runId=recipeCallRun;
+  recipeImageRuns=recipes.map(recipe=>recipe.image_pending && !recipe.image_unavailable
+    ? {title:recipe.title,status:'pending',ms:null}
+    : null);
   const imageJobs=[];
   recipes.forEach((recipe,index)=>{
     const card=document.createElement('article'); card.className='recipe-card';
@@ -150,7 +164,7 @@ function renderRecipes(recipes){
       const image=document.createElement('img');
       image.className='recipe-image'; image.src=recipe.image; image.alt='AI generated image of '+recipe.title;
       image.loading='lazy'; media.appendChild(image);
-    }else if(recipe.image_pending){
+    }else if(recipe.image_pending && !recipe.image_unavailable){
       const frame=document.createElement('div');
       frame.className='recipe-image-frame';
       frame.setAttribute('role','img');
@@ -166,7 +180,7 @@ function renderRecipes(recipes){
       media.appendChild(frame);
       imageJobs.push({recipe,frame,index});
     }else{
-      media.appendChild(recipePlate(index));
+      attachPlate(media,index);
     }
     card.appendChild(media);
 
@@ -237,9 +251,11 @@ function renderRecipes(recipes){
   imageJobs.forEach(job=>{
     recipeImageQueue=recipeImageQueue.then(async()=>{
       const {recipe,frame,index}=job;
-      if(!frame.isConnected) return;
+      if(!frame.isConnected || runId!==recipeCallRun) return;
+      const started=performance.now();
       try{
         const result=await conjureRecipeImage(recipe);
+        const elapsed=Math.round(performance.now()-started);
         const image=document.createElement('img');
         image.className='recipe-image'; image.src=result.image; image.alt='AI generated image of '+recipe.title;
         image.loading='lazy';
@@ -248,8 +264,14 @@ function renderRecipes(recipes){
         frame.removeAttribute('role');
         frame.removeAttribute('aria-label');
         requestAnimationFrame(()=>requestAnimationFrame(()=>frame.classList.add('is-ready')));
+        updateRecipeImageRun(index,result.cached?'cached':'generated',elapsed);
       }catch(_){
+        if(runId===recipeCallRun){
+          updateRecipeImageRun(index,'failed',Math.round(performance.now()-started));
+        }
+        const media=frame.parentElement;
         frame.replaceWith(recipePlate(index));
+        if(media) media.classList.add('recipe-media--plate');
       }
     });
   });
@@ -275,12 +297,14 @@ document.getElementById('conjureBtn').addEventListener('click',async()=>{
   if(needsKey()){ showKeyProblem('Add your OpenRouter key for this tab to create a meal.'); status.textContent='Add your OpenRouter key for this tab to create a meal.'; return; }
   btn.disabled=true; btn.innerHTML='<span class="spinner"></span>Creating…';
   status.textContent='Reading the fridge…';
+  clearRecipeCall();
   results.replaceChildren();
   results.setAttribute('aria-busy','true');
   try{
     const result=await conjureRecipes(ingredients,useSoon);
     if(!Array.isArray(result.recipes)||result.recipes.length===0) throw new Error('No recipe ideas came back. Please try again.');
     renderRecipes(result.recipes);
+    showRecipeCall(result);
     results.removeAttribute('aria-busy');
     glideTo(results);
     status.textContent=result.recipes.some(recipe=>recipe.image_pending)
@@ -386,7 +410,248 @@ function resetParsedTotals(){
   document.getElementById('macroLegend').textContent='';
 }
 
+/* The call detail: the response and how it was produced. The parse card and the
+   recipe results share the ledger; the recipe version adds the per-image calls,
+   which are timed in the browser because the image API reports no metadata. */
+function callFact(value, unit){
+  const span=document.createElement('span');
+  const strong=document.createElement('strong');
+  strong.textContent=fmt(value);
+  span.append(strong);
+  if(unit) span.append(document.createTextNode(' '+unit));
+  return span;
+}
+
+function callSeparator(){
+  const dot=document.createElement('span');
+  dot.className='a-call__sep';
+  dot.setAttribute('aria-hidden','true');
+  dot.textContent='·';
+  return dot;
+}
+
+function callTokens(meta){
+  const span=document.createElement('span');
+  const prompt=document.createElement('strong');
+  const completion=document.createElement('strong');
+  prompt.textContent=fmt(meta.prompt_tokens);
+  completion.textContent=fmt(meta.completion_tokens);
+  span.append(prompt,document.createTextNode(' → '),completion,document.createTextNode(' tokens'));
+  return span;
+}
+
+/** @param {string} listId @param {Array<[string,string,boolean]>} rows */
+function fillCallMeta(listId,rows){
+  const list=document.getElementById(listId);
+  if(!list) return;
+  list.replaceChildren();
+  rows.forEach(([label,value,mono])=>{
+    const wrap=document.createElement('div');
+    const dt=document.createElement('dt');
+    const dd=document.createElement('dd');
+    dt.textContent=label;
+    dd.textContent=value;
+    if(mono) dd.className='is-mono';
+    wrap.append(dt,dd);
+    list.append(wrap);
+  });
+}
+
+function clearCallDetail(){
+  const box=/** @type {HTMLDetailsElement | null} */ (document.getElementById('callDetails'));
+  if(!box) return;
+  box.open=false;
+  box.hidden=true;
+  const model=document.getElementById('callModel');
+  if(model) model.textContent='';
+  const facts=document.getElementById('callFacts');
+  if(facts) facts.replaceChildren();
+  const meta=document.getElementById('callMeta');
+  if(meta) meta.replaceChildren();
+  const json=document.getElementById('callJson');
+  if(json) json.textContent='';
+  const copy=document.getElementById('copyCallBtn');
+  if(copy) copy.textContent='Copy';
+}
+
+function showCallDetail(meta,payload){
+  const box=/** @type {HTMLDetailsElement | null} */ (document.getElementById('callDetails'));
+  if(!box || !meta) return;
+  const items=Array.isArray(payload&&payload.items)?payload.items:null;
+  const model=document.getElementById('callModel');
+  if(model) model.textContent=meta.model||'—';
+
+  const facts=document.getElementById('callFacts');
+  if(!facts) return;
+  facts.replaceChildren();
+
+  const parts=[];
+  if(typeof meta.elapsed_ms==='number' && meta.elapsed_ms>0) parts.push(callFact(meta.elapsed_ms,'ms'));
+  if(typeof meta.prompt_tokens==='number' && typeof meta.completion_tokens==='number') parts.push(callTokens(meta));
+  if(items) parts.push(callFact(items.length,items.length===1?'item':'items'));
+  parts.forEach((part,index)=>{
+    if(index) facts.append(callSeparator());
+    facts.append(part);
+  });
+
+  fillCallMeta('callMeta',[
+    ['provider',meta.provider||'—',true],
+    ['model',meta.model||'—',true],
+    ['latency',typeof meta.elapsed_ms==='number'?`${fmt(meta.elapsed_ms)} ms`:'—',false],
+    ['prompt tokens',typeof meta.prompt_tokens==='number'?fmt(meta.prompt_tokens):'—',false],
+    ['completion tokens',typeof meta.completion_tokens==='number'?fmt(meta.completion_tokens):'—',false],
+    ['items returned',items?String(items.length):'—',false],
+  ]);
+
+  const json=document.getElementById('callJson');
+  if(json) json.textContent=JSON.stringify(payload,null,2);
+  box.open=false;
+  box.hidden=false;
+}
+
+function clearRecipeCall(){
+  recipeCallRun+=1;
+  recipeImageRuns=null;
+  const box=/** @type {HTMLDetailsElement | null} */ (document.getElementById('recipeCallDetails'));
+  if(!box) return;
+  box.open=false;
+  box.hidden=true;
+  ['recipeCallModel','recipeImagesNote','recipeImagesFailure'].forEach(id=>{
+    const node=document.getElementById(id);
+    if(node) node.textContent='';
+  });
+  ['recipeCallFacts','recipeCallMeta','recipeImageList'].forEach(id=>{
+    const node=document.getElementById(id);
+    if(node) node.replaceChildren();
+  });
+  const failure=document.getElementById('recipeImagesFailure');
+  if(failure) failure.hidden=true;
+  const foot=document.getElementById('recipeImagesFoot');
+  if(foot) foot.hidden=false;
+  const images=document.getElementById('recipeCallImages');
+  if(images) images.hidden=true;
+  const json=document.getElementById('recipeCallJson');
+  if(json) json.textContent='';
+  const copy=/** @type {HTMLButtonElement | null} */ (document.getElementById('copyRecipeCallBtn'));
+  if(copy) copy.textContent='Copy';
+}
+
+function showRecipeCall(payload){
+  const box=/** @type {HTMLDetailsElement | null} */ (document.getElementById('recipeCallDetails'));
+  const meta=payload&&payload.meta;
+  if(!box || !meta) return;
+  const recipes=Array.isArray(payload.recipes)?payload.recipes:[];
+  const model=document.getElementById('recipeCallModel');
+  if(model) model.textContent=meta.model||'—';
+
+  const facts=document.getElementById('recipeCallFacts');
+  if(!facts) return;
+  facts.replaceChildren();
+  const parts=[];
+  if(typeof meta.elapsed_ms==='number' && meta.elapsed_ms>0) parts.push(callFact(meta.elapsed_ms,'ms'));
+  if(typeof meta.prompt_tokens==='number' && typeof meta.completion_tokens==='number') parts.push(callTokens(meta));
+  parts.push(callFact(recipes.length,recipes.length===1?'recipe':'recipes'));
+  parts.forEach((part,index)=>{
+    if(index) facts.append(callSeparator());
+    facts.append(part);
+  });
+
+  fillCallMeta('recipeCallMeta',[
+    ['provider',meta.provider||'—',true],
+    ['model',meta.model||'—',true],
+    ['latency',typeof meta.elapsed_ms==='number'?`${fmt(meta.elapsed_ms)} ms`:'—',false],
+    ['prompt tokens',typeof meta.prompt_tokens==='number'?fmt(meta.prompt_tokens):'—',false],
+    ['completion tokens',typeof meta.completion_tokens==='number'?fmt(meta.completion_tokens):'—',false],
+    ['recipes',String(recipes.length),false],
+  ]);
+
+  const json=document.getElementById('recipeCallJson');
+  if(json) json.textContent=JSON.stringify(payload,null,2);
+  renderRecipeImageRuns();
+  box.open=false;
+  box.hidden=false;
+}
+
+function renderRecipeImageRuns(){
+  const block=document.getElementById('recipeCallImages');
+  const list=document.getElementById('recipeImageList');
+  const note=document.getElementById('recipeImagesNote');
+  const failure=document.getElementById('recipeImagesFailure');
+  const foot=document.getElementById('recipeImagesFoot');
+  if(!block || !list) return;
+  const runs=recipeImageRuns;
+  const visible=runs?runs.filter(Boolean):[];
+  if(!runs || !visible.length){
+    block.hidden=true;
+    list.hidden=false;
+    list.replaceChildren();
+    if(note) note.textContent='';
+    if(failure){ failure.hidden=true; failure.textContent=''; }
+    if(foot) foot.hidden=false;
+    return;
+  }
+  block.hidden=false;
+  const total=visible.length;
+  const counts={generated:0,cached:0,pending:0,failed:0};
+  visible.forEach(run=>{ counts[run.status]+=1; });
+  const allFailed=counts.failed===total;
+  /* A batch where every image call failed is one sentence, not three rows of
+     "Failed" with a connection time that was never a generation latency. */
+  if(failure){
+    failure.hidden=!allFailed;
+    failure.textContent=allFailed?'Image generation is unavailable; the plate studies stay.':'';
+  }
+  if(foot) foot.hidden=allFailed;
+  list.hidden=allFailed;
+  list.replaceChildren();
+  if(!allFailed){
+    runs.forEach((run,index)=>{
+      if(!run) return;
+      const item=document.createElement('li');
+      const n=document.createElement('span');
+      n.className='a-call__imglist-n';
+      n.textContent=String(index+1).padStart(2,'0');
+      const main=document.createElement('div');
+      main.className='a-call__imglist-main';
+      const title=document.createElement('strong');
+      title.textContent=run.title;
+      const status=document.createElement('span');
+      status.textContent=run.status==='generated'?'Generated'
+        :run.status==='cached'?'Served from cache'
+        :run.status==='failed'?'Failed':'Generating';
+      main.append(title,status);
+      const ms=document.createElement('span');
+      ms.className='a-call__imglist-ms';
+      ms.textContent=run.status==='failed'?''
+        :run.status==='pending'||run.ms===null?'—'
+        :run.ms<1000?`${run.ms} ms`:`${(run.ms/1000).toFixed(1)} s`;
+      item.append(n,main,ms);
+      list.append(item);
+    });
+  }
+  /** @type {string[]} */
+  const parts=[];
+  if(counts.generated) parts.push(`${counts.generated} generated`);
+  if(counts.cached) parts.push(`${counts.cached} cached`);
+  if(counts.pending) parts.push(`${counts.pending} generating`);
+  if(counts.failed) parts.push(`${counts.failed} failed`);
+  if(note){
+    note.textContent=allFailed
+      ? `${total} local ${total===1?'call':'calls'} · unavailable`
+      : `${total} local ${total===1?'call':'calls'} · ${parts.join(' · ')}`;
+  }
+}
+
+/** @param {number} index @param {string} status @param {number} ms */
+function updateRecipeImageRun(index,status,ms){
+  if(!recipeImageRuns || !recipeImageRuns[index]) return;
+  recipeImageRuns[index].status=status;
+  recipeImageRuns[index].ms=ms;
+  renderRecipeImageRuns();
+}
+
 function revealResult(sub, kicker='The plate'){
+  clearCallDetail();
   document.getElementById('resultKicker').textContent=kicker;
   document.getElementById('resultSub').textContent=sub;
   const card=document.getElementById('parseResult');
@@ -580,6 +845,7 @@ async function parseMeal(){
     }
     const count=payload.items.length;
     renderParsed(payload.items,`${count} ${count===1?'item':'items'} · edit any number before saving`,'The plate',true);
+    showCallDetail(payload.meta,payload);
     hideParseError();
   }catch(error){
     parsedState.items=[];
@@ -743,6 +1009,30 @@ document.getElementById('parseBtn').addEventListener('click',parseMeal);
 document.getElementById('manualRowBtn').addEventListener('click',manualRow);
 document.getElementById('clearParsedBtn').addEventListener('click',clearParsed);
 document.getElementById('saveParsedBtn').addEventListener('click',saveParsed);
+document.getElementById('copyCallBtn').addEventListener('click',async()=>{
+  const btn=/** @type {HTMLButtonElement} */ (document.getElementById('copyCallBtn'));
+  const json=document.getElementById('callJson');
+  const text=json?json.textContent||'':'';
+  try{
+    await navigator.clipboard.writeText(text);
+    btn.textContent='Copied';
+  }catch(_){
+    btn.textContent='Copy failed';
+  }
+  setTimeout(()=>{ btn.textContent='Copy'; },1600);
+});
+document.getElementById('copyRecipeCallBtn').addEventListener('click',async()=>{
+  const btn=/** @type {HTMLButtonElement} */ (document.getElementById('copyRecipeCallBtn'));
+  const json=document.getElementById('recipeCallJson');
+  const text=json?json.textContent||'':'';
+  try{
+    await navigator.clipboard.writeText(text);
+    btn.textContent='Copied';
+  }catch(_){
+    btn.textContent='Copy failed';
+  }
+  setTimeout(()=>{ btn.textContent='Copy'; },1600);
+});
 
 function clearInlineErrors(){
   document.querySelectorAll('.field-error').forEach(el=>el.remove());

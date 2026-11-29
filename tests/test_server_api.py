@@ -10,6 +10,7 @@ Run them with:  python -m unittest discover -s tests
 """
 
 import base64
+import asyncio
 import json
 import logging
 import os
@@ -1197,6 +1198,40 @@ class TestRecipeRepair(unittest.IsolatedAsyncioTestCase):
                 ["dal"], "", Settings(_env_file=None), transport=None
             )
         self.assertEqual(len(self.prompts), 2)
+
+
+class TestImageServiceProbe(unittest.IsolatedAsyncioTestCase):
+    """A stopped image generator must read as unavailable, not pending."""
+
+    async def test_a_listening_port_is_reachable(self):
+        from app.services.images import image_service_reachable
+
+        async def drop(reader, writer):
+            writer.close()
+
+        server = await asyncio.start_server(drop, "127.0.0.1", 0)
+        port = server.sockets[0].getsockname()[1]
+        try:
+            self.assertTrue(await image_service_reachable(
+                f"http://127.0.0.1:{port}/sdapi/v1/txt2img"
+            ))
+        finally:
+            server.close()
+            await server.wait_closed()
+
+    async def test_a_closed_port_is_not_reachable(self):
+        from app.services.images import image_service_reachable
+
+        async def drop(reader, writer):
+            writer.close()
+
+        server = await asyncio.start_server(drop, "127.0.0.1", 0)
+        port = server.sockets[0].getsockname()[1]
+        server.close()
+        await server.wait_closed()
+        self.assertFalse(await image_service_reachable(
+            f"http://127.0.0.1:{port}/sdapi/v1/txt2img", timeout=0.25
+        ))
 
 
 @unittest.skipUnless(TestClient is not None, globals().get("SKIP_REASON", ""))

@@ -1,16 +1,44 @@
 """Client and content-addressed cache for the optional local image generator."""
 
+import asyncio
 import base64
 import hashlib
 import json
 import os
 import tempfile
 from pathlib import Path
+from urllib.parse import urlsplit
 
 import httpx
 
 from ..config import Settings
 from .transport import ProviderTransport
+
+
+async def image_service_reachable(endpoint: str, timeout: float = 0.75) -> bool:
+    """Say whether something is listening at the image endpoint's host and port.
+
+    A configured-but-stopped generator used to make the browser paint three
+    developing frames and wait for three failed connections. One cheap probe
+    before shaping the recipes keeps the fallback honest.
+    """
+    parts = urlsplit(endpoint)
+    host = parts.hostname
+    if not host:
+        return False
+    port = parts.port or (443 if parts.scheme == "https" else 80)
+    try:
+        _, writer = await asyncio.wait_for(
+            asyncio.open_connection(host, port), timeout
+        )
+    except (OSError, asyncio.TimeoutError):
+        return False
+    writer.close()
+    try:
+        await writer.wait_closed()
+    except OSError:
+        pass
+    return True
 
 
 def recipe_image_prompt(recipe) -> str:

@@ -151,6 +151,25 @@
               <button type="button" id="saveParsedBtn" class="btn-ink">Save to the record</button>
             </div>
           </div>
+
+          <details class="a-call" id="callDetails" hidden>
+            <summary>
+              <span class="a-call__lead">
+                <i class="a-call__dot" aria-hidden="true"></i>
+                <span class="a-call__label">The call</span>
+                <span class="a-call__model" id="callModel"></span>
+              </span>
+              <span class="a-call__facts" id="callFacts"></span>
+              <span class="a-call__more">Details<span class="a-call__chev" aria-hidden="true"></span></span>
+            </summary>
+            <div class="a-call__panel">
+              <dl class="a-call__dl" id="callMeta"></dl>
+              <div class="a-call__json">
+                <header><span class="kicker">Response JSON</span><button type="button" class="text-btn" id="copyCallBtn">Copy</button></header>
+                <pre id="callJson"></pre>
+              </div>
+            </div>
+          </details>
         </section>
       </section>
     </div>
@@ -236,6 +255,30 @@
         </div>
         <div class="a-alch__results">
           <div id="recipeResults" class="recipe-grid" aria-live="polite"></div>
+          <details class="a-call" id="recipeCallDetails" hidden>
+            <summary>
+              <span class="a-call__lead">
+                <i class="a-call__dot" aria-hidden="true"></i>
+                <span class="a-call__label">The call</span>
+                <span class="a-call__model" id="recipeCallModel"></span>
+              </span>
+              <span class="a-call__facts" id="recipeCallFacts"></span>
+              <span class="a-call__more">Details<span class="a-call__chev" aria-hidden="true"></span></span>
+            </summary>
+            <div class="a-call__panel">
+              <dl class="a-call__dl" id="recipeCallMeta"></dl>
+              <div class="a-call__json">
+                <header><span class="kicker">Response JSON</span><button type="button" class="text-btn" id="copyRecipeCallBtn">Copy</button></header>
+                <pre id="recipeCallJson"></pre>
+              </div>
+              <div class="a-call__images" id="recipeCallImages" hidden>
+                <div class="a-call__images-head"><span class="kicker">Images</span><span class="a-call__images-note" id="recipeImagesNote"></span></div>
+                <p class="a-call__images-failure" id="recipeImagesFailure" hidden></p>
+                <ul class="a-call__imglist" id="recipeImageList"></ul>
+                <p class="a-call__images-foot" id="recipeImagesFoot">One call per recipe. The image API returns only the URL and whether it was cached, so these timings are measured in the browser.</p>
+              </div>
+            </div>
+          </details>
         </div>
       </section>
     </div>

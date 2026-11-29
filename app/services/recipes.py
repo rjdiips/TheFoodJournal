@@ -9,6 +9,7 @@ from ..config import (
     MIN_RECIPE_STEPS,
     RECIPE_COUNT,
 )
+from .images import image_service_reachable
 from .llm import chat_completion, number_field
 from .transport import ProviderTransport
 
@@ -128,6 +129,10 @@ async def suggest_recipes(ingredients, use_soon, settings, transport: ProviderTr
             "nutrition": {key: number_field(nutrition, key) for key in ("calories", "protein", "carbs", "fat")},
         })
     images_enabled = settings.image_generation_enabled
+    if images_enabled and not await image_service_reachable(settings.local_image_api_url):
+        # A stopped generator is not a pending image; say so up front rather
+        # than letting the browser collect three failed connections.
+        images_enabled = False
     for recipe in recipes:
         recipe["image"] = None
         recipe["image_pending"] = images_enabled

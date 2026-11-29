@@ -155,6 +155,28 @@
   .undo { left: 14px; right: 14px; bottom: 72px; max-width: none; justify-content: center; }
 }
 
+@media (max-width: 920px) {
+  .a-call__panel { grid-template-columns: minmax(0, 1fr); gap: 22px; }
+}
+
+@media (max-width: 720px) {
+  .a-call > summary { flex-wrap: wrap; gap: 8px 12px; padding: 12px 14px; }
+  .a-call__facts { order: 3; width: 100%; margin-left: 0; }
+  .a-call__more { margin-left: auto; border-left: 0; padding-left: 0; }
+  .a-call__panel { padding: 14px 14px 16px; }
+  .a-call__dl { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+@media (max-width: 540px) {
+  .a-call__sep { display: none; }
+  .a-call__facts { gap: 4px 12px; }
+  .a-call__label { display: none; }
+  .a-call__lead { flex: 1 1 auto; min-width: 0; }
+  .a-call__model { overflow: hidden; font-size: 14px; text-overflow: ellipsis; }
+  .a-call__images-head { flex-direction: column; gap: 3px; }
+  .a-call__imglist-main strong { font-size: 14px; }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
     animation-duration: .01ms !important;
