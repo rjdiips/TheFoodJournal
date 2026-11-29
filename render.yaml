@@ -17,10 +17,15 @@ services:
         value: calorie-tracker
       - key: LLM_PROVIDER
         value: openrouter
-      # A current, inexpensive model with JSON support. Change it in the
-      # dashboard if this slug is retired, then rerun the parse evaluation.
+      # Must be a free model: the deployment's key is rationed on OpenRouter's
+      # free-model quota (50/day, 1,000 after a $10 top-up). A paid slug here
+      # fails with 402 because the account holds no credits.
       - key: OPENROUTER_MODEL
-        value: anthropic/claude-haiku-5.5
+        value: openrouter/free
+      - key: OPENROUTER_FREE_TRIES
+        value: "3"
+      - key: OPENROUTER_FREE_DAILY_CAP
+        value: "45"
       - key: LOCAL_IMAGE_GENERATION_ENABLED
         value: "false"
       - key: LOG_TO_STDOUT
