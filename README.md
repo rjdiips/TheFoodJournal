@@ -126,11 +126,14 @@ Prefer **New → Blueprint** with the committed `render.yaml`; Render reads the 
 | `MONGODB_URI` | the Atlas `mongodb+srv://...` string, set in the dashboard |
 | `MONGODB_DB` | `calorie-tracker` |
 | `LLM_PROVIDER` | `openrouter` |
-| `OPENROUTER_MODEL` | `anthropic/claude-haiku-5.5` |
+| `OPENROUTER_MODEL` | `openrouter/free` |
+| `OPENROUTER_FREE_TRIES` | `3` |
+| `OPENROUTER_FREE_DAILY_CAP` | `45` |
+| `OPENROUTER_API_KEY` | the owner's key, pasted in the dashboard (never in `render.yaml`) |
 | `LOCAL_IMAGE_GENERATION_ENABLED` | `false` |
 | `LOG_TO_STDOUT` | `true` |
 
-Production does not set `OPENROUTER_API_KEY`: visitors bring their own key and paste it into the app.
+Production sets a key so visitors can try the AI before signing up, and that key is rationed (see Configuration); a visitor who runs out is asked for their own free key, which costs nothing.
 
 ### Deploy checks
 
@@ -141,7 +144,7 @@ Production does not set `OPENROUTER_API_KEY`: visitors bring their own key and p
 
 ### Free-tier limits
 
-The service spins down after 15 minutes idle and takes 30–60 seconds to wake. It runs one instance only, so the journal store must tolerate no shared cache. Atlas M0 has no point-in-time restore. The journal id is a bearer capability, not authentication: anyone holding it can read and write that journal.
+The service spins down after 15 minutes idle and takes 30–60 seconds to wake. It runs one instance only, so the journal store must tolerate no shared cache. Atlas M0 has no point-in-time restore. The journal id is a bearer capability, not authentication: anyone holding it can read and write that journal. The AI allowance on the deployment key is 3 calls per browser per UTC day and 45 per day in total; clearing the journal id gives that browser a new allowance, and `$10` of OpenRouter credit raises OpenRouter's own cap to 1,000/day for the same code.
 
 ## Configuration
 
@@ -154,6 +157,8 @@ Runtime settings live in `.env` (start from `.env.example`) and are parsed into 
 Both pages read the effective parse, cook, and image timeouts from `GET /api/config` at startup, which also reports the active provider and model. Each client waits 10 seconds longer than the server's value, so a slow provider gets the server's error rather than a premature client abort. If the config call fails, AI calls use a 300-second safety net; journal reads and writes are unaffected.
 
 Model and image calls share one `httpx` client: at most three model calls and one image generation run at a time. A 429 or 5xx response is retried up to three total attempts with 0.5 s and then 1.5 s between them; other 4xx responses are not retried. Journal writes use a revision-guarded read-modify-write that retries three times before returning 503, and cross-site writes are refused. Uvicorn runs with `--proxy-headers` and trusts `X-Forwarded-*` from the host's proxy.
+
+`OPENROUTER_FREE_TRIES` and `OPENROUTER_FREE_DAILY_CAP` ration the deployment's OpenRouter key: a browser gets that many AI calls per UTC day, and the whole deployment gets at most the daily cap. Either set to `0` turns the free tier off and every visitor must paste a key. The count is per browser (keyed by `X-Journal-Id`), not per person, so clearing storage earns a fresh allowance but abandons that journal. A key the visitor pastes bypasses the ledger entirely and is never counted against the shared budget. The model must be free (`openrouter/free` or a `:free` slug) or OpenRouter's free quota does not apply and the rationed key fails.
 
 ## Web interface
 
