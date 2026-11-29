@@ -38,7 +38,7 @@
         <div class="a-lead__copy">
           <span class="kicker">Today &middot; <span id="summaryDate"></span></span>
           <h1 class="a-display">A day of<br /><em>small</em> decisions.</h1>
-          <p class="a-deck" id="todayDeck">Nothing here yet. Add the first thing you ate.</p>
+          <p class="a-deck" id="todayDeck" hidden></p>
           <div class="a-progress">
             <div class="a-progress__num"><strong id="todayCalories">0</strong><span>of <span id="todayGoal">2,000</span> calories</span></div>
             <div class="a-progress__bar" role="progressbar" aria-label="Today's calorie goal progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i id="todayProgressBar" style="width:0%"></i></div>
@@ -220,7 +220,6 @@
             <button type="button" data-goal-preset="2200">2,200</button>
           </div>
           <button id="saveGoal" class="btn-ink" type="button">Save the target</button>
-          <p class="a-editor-note" id="goalStatus" aria-live="polite"></p>
         </aside>
       </section>
     </div>
@@ -244,7 +243,7 @@
             <label class="field" for="alchemistUseSoon"><span>Anything to use soon? <i>(optional)</i></span><input id="alchemistUseSoon" maxlength="500" placeholder="e.g. spinach is looking dramatic" /></label>
             <div class="a-alch__actions">
               <button id="conjureBtn" class="btn-ink" type="button">Create a meal</button>
-              <span id="alchemistStatus" class="a-status" role="status" aria-live="polite">Name a few ingredients to get started.</span>
+              <span id="alchemistStatus" class="a-status" role="status" aria-live="polite"></span>
             </div>
           </div>
         </div>

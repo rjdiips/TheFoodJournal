@@ -1270,11 +1270,11 @@ function renderSummary(){
   document.getElementById('summaryDate').textContent=dateText;
   document.getElementById('todayCalories').textContent=fmt(tt.calories);
   document.getElementById('todayGoal').textContent=fmt(goal);
-  document.getElementById('todayDeck').textContent=tt.count===0
-    ? 'Nothing here yet. Add the first thing you ate.'
-    : (remaining>0
-        ? `${fmt(remaining)} left — room for something good.`
-        : `${fmt(Math.abs(remaining))} over today. Tomorrow starts fresh.`);
+  const deck=document.getElementById('todayDeck');
+  deck.hidden=tt.count===0;
+  deck.textContent=tt.count===0?'':(remaining>0
+    ? `${fmt(remaining)} left — room for something good.`
+    : `${fmt(Math.abs(remaining))} over today. Tomorrow starts fresh.`);
   document.getElementById('todayPct').textContent=`${Math.round(pct)}% of today’s target`;
   document.getElementById('todayRemaining').textContent=remaining>=0?`${fmt(remaining)} to go`:`${fmt(Math.abs(remaining))} over`;
   document.getElementById('todayProtein').textContent=fmt(tt.protein);
@@ -1292,7 +1292,6 @@ function renderSummary(){
 function renderGoal(){
   const input=/** @type {HTMLInputElement} */ (document.getElementById('goalInput'));
   if(document.activeElement!==input) input.value=String(data.calorie_goal);
-  document.getElementById('goalStatus').textContent='Your target is '+fmt(data.calorie_goal)+' calories a day.';
   const goal=data.calorie_goal;
   const tt=totalsForDate(data.entries,today());
   const pct=goal>0?Math.min(100,(tt.calories/goal)*100):0;
@@ -1316,9 +1315,8 @@ document.getElementById('saveGoal').addEventListener('click', async ()=>{
     toast('That didn’t save. '+error.message,'error');
     return;
   }
-  /* render() repaints the status line, so set the confirmation after it. */
+  /* render() repaints the target, so the toast is the confirmation. */
   render();
-  document.getElementById('goalStatus').textContent='Target set to '+fmt(data.calorie_goal)+' calories a day.';
   toast('Target set to '+fmt(data.calorie_goal)+' calories a day.','success');
 });
 
