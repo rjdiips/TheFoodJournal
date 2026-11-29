@@ -90,10 +90,8 @@ function paint() {
     tries.hidden = freeTries <= 0;
     tries.textContent =
       triesLeft === null
-        ? `${freeTries} free AI tries are included today. After that, paste your own free key — it takes a minute and costs nothing.`
-        : triesLeft <= 0
-          ? 'Your free AI tries for today are used up. Paste your own free key to keep using Estimate and Cook.'
-          : `${triesLeft} of ${freeTries} free AI tries left today. After that, paste your own free key — it takes a minute and costs nothing.`;
+        ? `${freeTries} free AI tries included today.`
+        : `${triesLeft} of ${freeTries} free AI tries left today.`;
   }
   if (problem) {
     setNote(problem);
@@ -160,9 +158,8 @@ export function mountKeySettings(slot, options = {}) {
           placeholder="${PLACEHOLDER_EMPTY}" aria-describedby="npKeyNote" />
       </label>
       <p class="npkey-hint">
-        <a href="https://openrouter.ai/keys" target="_blank" rel="noopener">Create or manage keys on OpenRouter</a>.</p>
-      <p class="npkey-hint npkey-privacy">Free tries run on an OpenRouter free
-        model, which may log these prompts. Your own key keeps them on your account.</p>
+        <a href="https://openrouter.ai/keys" target="_blank" rel="noopener">Get a free key on OpenRouter</a>.
+        Free-model prompts may be logged; your own key keeps them on your account.</p>
       <p class="npkey-note" id="npKeyNote" role="status" hidden></p>
       <div class="npkey-foot">
         <button type="submit" class="npkey-save">Save key</button>

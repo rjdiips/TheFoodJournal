@@ -218,13 +218,12 @@ NO_JOURNAL_ID = (
 )
 _FREE_TIER_WALLS = {
     "visitor": (
-        "You've used your {} free AI tries for today. Paste your own free "
-        "OpenRouter key to keep using Estimate and Cook — the journal keeps "
-        "working without it."
+        "You've used your {} free tries for today. Paste your own key to keep "
+        "using Estimate and Cook."
     ),
     "day": (
-        "The free AI tries for today are all used. Paste your own free "
-        "OpenRouter key to keep using Estimate and Cook."
+        "Today's free tries are all used. Paste your own key to keep using "
+        "Estimate and Cook."
     ),
 }
 

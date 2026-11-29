@@ -1316,9 +1316,8 @@ class TestFreeTries(ApiTestCase):
         self.assert_error(
             response,
             402,
-            "You've used your 3 free AI tries for today. Paste your own free "
-            "OpenRouter key to keep using Estimate and Cook — the journal keeps "
-            "working without it.",
+            "You've used your 3 free tries for today. Paste your own key to keep "
+            "using Estimate and Cook.",
         )
         self.assertEqual(self.used(f"j:{store.DEFAULT_JOURNAL_ID}:{usage.day_key()}"), 3)
 
@@ -1348,8 +1347,8 @@ class TestFreeTries(ApiTestCase):
         self.assert_error(
             self.parse(headers=other),
             402,
-            "The free AI tries for today are all used. Paste your own free "
-            "OpenRouter key to keep using Estimate and Cook.",
+            "Today's free tries are all used. Paste your own key to keep using "
+            "Estimate and Cook.",
         )
 
     def test_a_browser_key_never_touches_the_ledger(self):
