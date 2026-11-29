@@ -152,6 +152,12 @@ class TestSettingsDefaults(unittest.TestCase):
         self.assertEqual(settings.local_image_api_url, "")
         self.assertFalse(settings.image_generation_enabled)
 
+    def test_the_free_tier_defaults_are_three_tries_and_a_45_call_day(self):
+        with isolated_environment():
+            settings = Settings(_env_file=None)
+            self.assertEqual(settings.openrouter_free_tries, 3)
+            self.assertEqual(settings.openrouter_free_daily_cap, 45)
+
 
 @unittest.skipUnless(Settings is not None, globals().get("SKIP_REASON", ""))
 class TestSettingsPrecedence(unittest.TestCase):
@@ -327,6 +333,8 @@ class TestValidation(unittest.TestCase):
             "llm_json_mode": "maybe",
             "port": "70000",
             "log_to_stdout": "maybe",
+            "openrouter_free_tries": -1,
+            "openrouter_free_daily_cap": "lots",
         }
         for field, value in cases.items():
             with self.subTest(field=field), isolated_environment():
