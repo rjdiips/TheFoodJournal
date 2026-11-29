@@ -1236,6 +1236,7 @@ function renderTodayMenu(t){
     entries.forEach(e=>wrap.appendChild(entryRow(e,false)));
   }
   document.getElementById('todayMenuNote').textContent=`${t.count} ${t.count===1?'entry':'entries'} · ${fmt(t.calories)} kcal`;
+  document.getElementById('todayMenuNote').hidden=t.count===0;
 }
 
 function renderMacroPlate(t){
@@ -1267,22 +1268,16 @@ function renderSummary(){
   const remaining=goal-tt.calories;
   const dateText=longDate(today());
   document.getElementById('headerDate').textContent=dateText;
-  document.getElementById('summaryDate').textContent=dateText;
   document.getElementById('todayCalories').textContent=fmt(tt.calories);
   document.getElementById('todayGoal').textContent=fmt(goal);
   const deck=document.getElementById('todayDeck');
-  deck.hidden=tt.count===0;
-  deck.textContent=tt.count===0?'':(remaining>0
-    ? `${fmt(remaining)} left — room for something good.`
-    : `${fmt(Math.abs(remaining))} over today. Tomorrow starts fresh.`);
-  document.getElementById('todayPct').textContent=`${Math.round(pct)}% of today’s target`;
+  deck.hidden=remaining>=0;
+  deck.textContent=remaining>=0?'':`${fmt(Math.abs(remaining))} over today. Tomorrow starts fresh.`;
   document.getElementById('todayRemaining').textContent=remaining>=0?`${fmt(remaining)} to go`:`${fmt(Math.abs(remaining))} over`;
   document.getElementById('todayProtein').textContent=fmt(tt.protein);
   document.getElementById('todayCarbs').textContent=fmt(tt.carbs);
   document.getElementById('todayFat').textContent=fmt(tt.fat);
   renderMacroPlate(tt);
-  document.getElementById('todayTarget').textContent=fmt(goal);
-  document.getElementById('todayTargetNote').textContent='calories a day';
   const bar=document.getElementById('todayProgressBar');
   bar.style.width=pct+'%';
   bar.parentElement.setAttribute('aria-valuenow',String(Math.round(pct)));
