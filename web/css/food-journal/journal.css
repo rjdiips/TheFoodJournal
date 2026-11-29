@@ -75,6 +75,10 @@
 .a-alch__counted-field > span { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
 .a-alch__actions { display: flex; flex-wrap: wrap; align-items: center; gap: 14px; margin-top: 22px; }
 .a-status { flex: 1; min-width: 140px; color: var(--faint); font-family: var(--sans); font-size: 9px; line-height: 1.5; }
-.a-alch__results { margin-top: 38px; }
+.a-alch__results { margin-top: 0; }
+/* Only take up room once there are recipes: an empty block used to leave 38px
+   of nothing under the panel, so Create a meal ended further from the footer
+   than Log a meal did. */
+.a-alch__results > .recipe-grid:not(:empty) { margin-top: 38px; }
 .a-alch__results .a-section__head { margin-bottom: 16px; }
 

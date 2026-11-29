@@ -14,7 +14,7 @@
   .a-log, .a-settings, .a-goal, .a-alch__grid { grid-template-columns: minmax(0, 1fr); gap: 34px; }
   .a-journal__head { align-items: flex-start; flex-direction: column; gap: 20px; }
   .a-search { width: 100%; max-width: 420px; }
-  .a-alch__results { margin-top: 30px; }
+  .a-alch__results > .recipe-grid:not(:empty) { margin-top: 30px; }
 }
 
 @media (max-width: 720px) {
