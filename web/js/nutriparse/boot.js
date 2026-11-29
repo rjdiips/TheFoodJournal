@@ -55,6 +55,7 @@ async function boot() {
       freeTries: config.freeTries,
       open: () => setView('settings'),
     });
+    if (el.freeModelNote) el.freeModelNote.hidden = !(config.freeTries > 0);
   });
 
   await loadJournal();

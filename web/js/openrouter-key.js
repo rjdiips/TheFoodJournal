@@ -158,8 +158,7 @@ export function mountKeySettings(slot, options = {}) {
           placeholder="${PLACEHOLDER_EMPTY}" aria-describedby="npKeyNote" />
       </label>
       <p class="npkey-hint">
-        <a href="https://openrouter.ai/keys" target="_blank" rel="noopener">Get a free key on OpenRouter</a>.
-        Free-model prompts may be logged; your own key keeps them on your account.</p>
+        <a href="https://openrouter.ai/keys" target="_blank" rel="noopener">Get a free key on OpenRouter</a>.</p>
       <p class="npkey-note" id="npKeyNote" role="status" hidden></p>
       <div class="npkey-foot">
         <button type="submit" class="npkey-save">Save key</button>
