@@ -37,4 +37,9 @@ def config(settings: Settings = Depends(current_settings)):
         "image_timeout_ms": _milliseconds(settings.local_image_timeout),
         # Only whether a key exists; the value never leaves the server.
         "key_required": parse.provider == "openrouter" and not parse.api_key,
+        "free_tries": (
+            settings.openrouter_free_tries
+            if parse.provider == "openrouter" and parse.api_key
+            else 0
+        ),
     }

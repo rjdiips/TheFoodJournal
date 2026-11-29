@@ -1383,6 +1383,19 @@ class TestFreeTries(ApiTestCase):
             self.parse()
         self.assertTrue(any("free_tries_left=2" in line for line in logs.output), logs.output)
 
+    def test_config_reports_the_allowance(self):
+        self.assertEqual(self.client.get("/api/config").json()["free_tries"], 3)
+
+    def test_config_reports_no_free_tries_when_the_tier_is_off(self):
+        self.set_settings(
+            openrouter_api_key="sk-or-v1-deployment", openrouter_free_tries=0
+        )
+        self.assertEqual(self.client.get("/api/config").json()["free_tries"], 0)
+
+    def test_config_reports_no_free_tries_for_a_local_model(self):
+        self.set_settings(llm_provider="local")
+        self.assertEqual(self.client.get("/api/config").json()["free_tries"], 0)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -41,6 +41,19 @@ test('the server can say the browser must supply its own key', () => {
   assert.equal(config.keyRequired, true);
 });
 
+test('a server payload reports the free-try allowance', () => {
+  const config = Config.fromPayload({
+    provider: 'openrouter',
+    model: 'openrouter/free',
+    free_tries: 3,
+    parse_timeout_ms: 30000,
+    cook_timeout_ms: 45000,
+    image_timeout_ms: 240000,
+  });
+  assert.equal(config.freeTries, 3);
+  assert.equal(Config.fallback(new Error('offline')).freeTries, 0);
+});
+
 test('a missing or malformed timeout uses the overall safety net', () => {
   const config = Config.fromPayload({
     provider: 'local',

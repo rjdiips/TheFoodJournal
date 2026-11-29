@@ -37,12 +37,14 @@
     if (parse === null || cook === null || image === null) {
       return fallback(new Error('the server returned incomplete timeouts'));
     }
+    const free = Number(body.free_tries);
     return {
       source: 'server',
       error: null,
       provider: typeof body.provider === 'string' ? body.provider : '',
       model: typeof body.model === 'string' ? body.model : '',
       keyRequired: body.key_required === true,
+      freeTries: Number.isFinite(free) && free > 0 ? Math.trunc(free) : 0,
       parse: timeoutChannel(parse),
       cook: timeoutChannel(cook),
       image: timeoutChannel(image),
@@ -64,6 +66,7 @@
       provider: '',
       model: '',
       keyRequired: false,
+      freeTries: 0,
       parse: { serverMs: null, waitMs: FALLBACK_MS },
       cook: { serverMs: null, waitMs: FALLBACK_MS },
       image: { serverMs: null, waitMs: FALLBACK_MS },
