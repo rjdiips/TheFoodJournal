@@ -1397,6 +1397,26 @@ class TestFreeTries(ApiTestCase):
         self.set_settings(llm_provider="local")
         self.assertEqual(self.client.get("/api/config").json()["free_tries"], 0)
 
+    def test_zero_tries_serves_on_the_deployment_key_without_the_ledger(self):
+        self.set_settings(
+            openrouter_api_key="sk-or-v1-deployment", openrouter_free_tries=0
+        )
+        self.assertEqual(self.parse().status_code, 200)
+        self.assertIsNone(self.mongo_db[usage.COLLECTION].find_one())
+
+    def test_a_zero_day_cap_also_turns_the_ration_off(self):
+        self.set_settings(
+            openrouter_api_key="sk-or-v1-deployment", openrouter_free_daily_cap=0
+        )
+        self.assertEqual(self.parse().status_code, 200)
+        self.assertIsNone(self.mongo_db[usage.COLLECTION].find_one())
+
+    def test_config_reports_no_free_tries_with_a_zero_day_cap(self):
+        self.set_settings(
+            openrouter_api_key="sk-or-v1-deployment", openrouter_free_daily_cap=0
+        )
+        self.assertEqual(self.client.get("/api/config").json()["free_tries"], 0)
+
 
 if __name__ == "__main__":
     unittest.main()

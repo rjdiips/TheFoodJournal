@@ -39,7 +39,12 @@ def config(settings: Settings = Depends(current_settings)):
         "key_required": parse.provider == "openrouter" and not parse.api_key,
         "free_tries": (
             settings.openrouter_free_tries
-            if parse.provider == "openrouter" and parse.api_key
+            if (
+                parse.provider == "openrouter"
+                and parse.api_key
+                and settings.openrouter_free_tries > 0
+                and settings.openrouter_free_daily_cap > 0
+            )
             else 0
         ),
     }

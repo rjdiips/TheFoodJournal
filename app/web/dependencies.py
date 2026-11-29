@@ -230,11 +230,16 @@ _FREE_TIER_WALLS = {
 
 
 def _free_tier_active(settings: Settings, request: Request) -> bool:
-    """Whether this request runs on the rationed deployment key."""
+    """Whether this request runs on the rationed deployment key.
+
+    Either setting at 0 disables the ration and restores the pre-feature
+    behaviour: the deployment key serves calls unbounded by our counters.
+    """
     return (
         settings.llm_provider == "openrouter"
         and bool(settings.openrouter_api_key)
         and settings.openrouter_free_tries > 0
+        and settings.openrouter_free_daily_cap > 0
         and not getattr(request.state, "browser_key", False)
     )
 
