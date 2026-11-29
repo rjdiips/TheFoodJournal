@@ -19,11 +19,14 @@ const PLACEHOLDER_SAVED = 'Paste a new key to replace the saved one';
 /** @type {string} */ let memoryKey = '';
 /** @type {boolean} */ let keyRequired = false;
 /** @type {boolean} */ let mounted = false;
+/** @type {number} */ let freeTries = 0;
+/** @type {number | null} */ let triesLeft = null;
 /** @type {HTMLElement | null} */ let panel = null;
 /** @type {HTMLInputElement | null} */ let input = null;
 /** @type {HTMLButtonElement | null} */ let forget = null;
 /** @type {HTMLButtonElement | null} */ let save = null;
 /** @type {HTMLElement | null} */ let note = null;
+/** @type {HTMLElement | null} */ let tries = null;
 /** @type {() => void} */ let reveal = () => {};
 /** @type {string} */ let problem = '';
 
@@ -83,6 +86,15 @@ function paint() {
   if (input) input.placeholder = saved ? PLACEHOLDER_SAVED : PLACEHOLDER_EMPTY;
   if (forget) forget.hidden = !saved;
   if (save) save.textContent = saved ? 'Replace key' : 'Save key';
+  if (tries) {
+    tries.hidden = freeTries <= 0;
+    tries.textContent =
+      triesLeft === null
+        ? `${freeTries} free AI tries are included today. After that, paste your own free key — it takes a minute and costs nothing.`
+        : triesLeft <= 0
+          ? 'Your free AI tries for today are used up. Paste your own free key to keep using Estimate and Cook.'
+          : `${triesLeft} of ${freeTries} free AI tries left today. After that, paste your own free key — it takes a minute and costs nothing.`;
+  }
   if (problem) {
     setNote(problem);
     return;
@@ -113,16 +125,25 @@ export function reportKeyFailure(status, message) {
   if (status === 401 || status === 402) showKeyProblem(message);
 }
 
+/** Update the count from an AI response's meta.free_tries_left. */
+export function setFreeTriesLeft(left) {
+  if (typeof left !== 'number' || !Number.isFinite(left)) return;
+  triesLeft = Math.max(0, Math.trunc(left));
+  paint();
+}
+
 /**
  * Render the key form into a page's Key section.
  * A local-provider deployment gets a short note instead of a form.
  * @param {Element | null} slot
- * @param {{provider?: string, keyRequired?: boolean, open?: () => void}} [options]
+ * @param {{provider?: string, keyRequired?: boolean, freeTries?: number,
+ *   open?: () => void}} [options]
  */
 export function mountKeySettings(slot, options = {}) {
   if (!slot || mounted) return;
   mounted = true;
   keyRequired = options.keyRequired === true;
+  freeTries = Number(options.freeTries) || 0;
   reveal = options.open || (() => {});
 
   const local = options.provider === 'local';
@@ -132,13 +153,16 @@ export function mountKeySettings(slot, options = {}) {
   panel.innerHTML = local
     ? `<p class="npkey-local"><strong>Local model.</strong> This deployment runs its
         own model, so Estimate and Cook need no key. Nothing here is sent to OpenRouter.</p>`
-    : `<form class="npkey-form" novalidate>
+    : `<p class="npkey-hint npkey-tries" hidden></p>
+      <form class="npkey-form" novalidate>
       <label class="npkey-field"><span>OpenRouter key</span>
         <input type="password" spellcheck="false" autocomplete="off"
           placeholder="${PLACEHOLDER_EMPTY}" aria-describedby="npKeyNote" />
       </label>
       <p class="npkey-hint">
         <a href="https://openrouter.ai/keys" target="_blank" rel="noopener">Create or manage keys on OpenRouter</a>.</p>
+      <p class="npkey-hint npkey-privacy">Free tries run on an OpenRouter free
+        model, which may log these prompts. Your own key keeps them on your account.</p>
       <p class="npkey-note" id="npKeyNote" role="status" hidden></p>
       <div class="npkey-foot">
         <button type="submit" class="npkey-save">Save key</button>
@@ -150,6 +174,7 @@ export function mountKeySettings(slot, options = {}) {
   if (local) return;
 
   input = /** @type {HTMLInputElement} */ (panel.querySelector('input'));
+  tries = /** @type {HTMLElement} */ (panel.querySelector('.npkey-tries'));
   note = /** @type {HTMLElement} */ (panel.querySelector('.npkey-note'));
   forget = /** @type {HTMLButtonElement} */ (panel.querySelector('.npkey-forget'));
   save = /** @type {HTMLButtonElement} */ (panel.querySelector('.npkey-save'));

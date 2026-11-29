@@ -52,6 +52,7 @@ async function boot() {
     mountKeySettings(el.keySlot, {
       provider: config.provider,
       keyRequired: config.keyRequired,
+      freeTries: config.freeTries,
       open: () => setView('settings'),
     });
   });

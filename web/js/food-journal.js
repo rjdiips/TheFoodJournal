@@ -2,7 +2,7 @@
    config client as Compose, so neither page relies on the classic globals. */
 
 import { Config } from './config-module.js';
-import { aiHeaders, mountKeySettings, needsKey, reportKeyFailure, showKeyProblem } from './openrouter-key.js';
+import { aiHeaders, mountKeySettings, needsKey, reportKeyFailure, setFreeTriesLeft, showKeyProblem } from './openrouter-key.js';
 import {
   read, addEntries, updateEntries, removeEntry, setGoal, claimBrowserEntries,
   ensureJournalId, setJournalId, wipeJournal,
@@ -85,6 +85,7 @@ async function parseMealText(text){
       reportKeyFailure(resp.status,payload&&payload.error);
       throw Object.assign(new Error((payload&&payload.error)||('HTTP '+resp.status)),{status:resp.status});
     }
+    setFreeTriesLeft(payload&&payload.meta&&payload.meta.free_tries_left);
     return payload;
   }finally{ clearTimeout(tid); }
 }
@@ -103,7 +104,9 @@ async function conjureRecipes(ingredients, useSoon){
       reportKeyFailure(resp.status,err.error);
       throw Object.assign(new Error(err.error||('HTTP '+resp.status)),{status:resp.status});
     }
-    return await resp.json();
+    const payload=await resp.json();
+    setFreeTriesLeft(payload&&payload.meta&&payload.meta.free_tries_left);
+    return payload;
   }finally{ clearTimeout(tid); }
 }
 
@@ -1355,6 +1358,7 @@ async function loadTimeouts(){
   mountKeySettings(document.getElementById('keySlot'),{
     provider:timeoutConfig.provider,
     keyRequired:timeoutConfig.keyRequired,
+    freeTries:timeoutConfig.freeTries,
     open:()=>activateTab('settings'),
   });
 }
