@@ -1,11 +1,13 @@
 /* Bring-your-own OpenRouter key.
    One control shared by Compose and the Food Journal: a Key tab on each page.
    The key lives in this tab's sessionStorage, travels only on the two AI calls
-   (see keyHeaders), and is gone when the tab closes. The server never reports
+   (see aiHeaders), and is gone when the tab closes. The server never reports
    or logs its value.
 
    Pages mount it once their /api/config arrives. A key failure switches to the
    Key tab with the reason, so the page never grows a second key dialog. */
+
+import { ensureJournalId } from './journal-store.js';
 
 const STORAGE_KEY = 'np_openrouter_key';
 const HEADER = 'X-OpenRouter-Key';
@@ -46,10 +48,15 @@ export function needsKey() {
   return keyRequired && !hasKey();
 }
 
-/** Headers to merge into /api/parse and /api/leftover-alchemist only. */
-export function keyHeaders() {
+/** Headers to merge into /api/parse and /api/leftover-alchemist only.
+    The journal id is what the free-tries ledger counts against, so it travels
+    on the same two calls as the key. */
+export function aiHeaders() {
+  /** @type {Record<string, string>} */
+  const headers = { 'X-Journal-Id': ensureJournalId() };
   const key = getKey();
-  return key ? { [HEADER]: key } : {};
+  if (key) headers[HEADER] = key;
+  return headers;
 }
 
 /** @param {string} value */

@@ -2,7 +2,7 @@
    config client as Compose, so neither page relies on the classic globals. */
 
 import { Config } from './config-module.js';
-import { keyHeaders, mountKeySettings, needsKey, reportKeyFailure, showKeyProblem } from './openrouter-key.js';
+import { aiHeaders, mountKeySettings, needsKey, reportKeyFailure, showKeyProblem } from './openrouter-key.js';
 import {
   read, addEntries, updateEntries, removeEntry, setGoal, claimBrowserEntries,
   ensureJournalId, setJournalId, wipeJournal,
@@ -75,7 +75,7 @@ async function parseMealText(text){
   try{
     const resp=await fetch('/api/parse', {
       method:'POST',
-      headers:{'Content-Type':'application/json',...keyHeaders()},
+      headers:{'Content-Type':'application/json',...aiHeaders()},
       body:JSON.stringify({text}),
       signal:ctrl.signal
     });
@@ -95,7 +95,7 @@ async function conjureRecipes(ingredients, useSoon){
   const tid=setTimeout(()=>ctrl.abort(),waitMillis('cook'));
   try{
     const resp=await fetch('/api/leftover-alchemist',{
-      method:'POST', headers:{'Content-Type':'application/json',...keyHeaders()},
+      method:'POST', headers:{'Content-Type':'application/json',...aiHeaders()},
       body:JSON.stringify({ingredients, use_soon:useSoon}), signal:ctrl.signal
     });
     if(!resp.ok){
