@@ -5,7 +5,7 @@ import {
   showError, hideError, PARSE_ENDPOINT, COOK_ENDPOINT, cookParts,
 } from '../nutriparse.js';
 import { clearCallDetail } from './inspector.js';
-import { keyHeaders, needsKey, reportKeyFailure, showKeyProblem } from '../openrouter-key.js';
+import { aiHeaders, needsKey, reportKeyFailure, setFreeTriesLeft, showKeyProblem } from '../openrouter-key.js';
 import { showSkeleton, resetTotals, renderItems } from './estimate.js';
 import { renderRecipes, skeletonCards, loadRecipeImage } from './recipes.js';
 import { showSample } from './samples.js';
@@ -88,7 +88,7 @@ async function submit() {
 
     const response = await fetch(mode === 'cook' ? COOK_ENDPOINT : PARSE_ENDPOINT, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', ...keyHeaders() },
+      headers: { 'Content-Type': 'application/json', ...aiHeaders() },
       body: JSON.stringify(body),
       signal: controller.signal,
     });
@@ -114,6 +114,7 @@ async function submit() {
       state.cookRecipes = payload.recipes;
       state.isSample = false;
       state.cookReady = true;
+      setFreeTriesLeft(payload.meta && payload.meta.free_tries_left);
       renderRecipes(
         payload.recipes,
         timeoutMeta(payload.meta || {}, 'cook', true),
@@ -127,6 +128,7 @@ async function submit() {
       }
       state.isSample = false;
       state.estimateReady = true;
+      setFreeTriesLeft(payload.meta && payload.meta.free_tries_left);
       renderItems(
         payload.items,
         timeoutMeta(payload.meta || {}, 'parse'),

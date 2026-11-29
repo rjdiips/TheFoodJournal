@@ -42,7 +42,6 @@ class TestRenderBlueprint(unittest.TestCase):
         self.assertEqual(env["MONGODB_DB"], "calorie-tracker")
         self.assertEqual(env["LOCAL_IMAGE_GENERATION_ENABLED"], "false")
         self.assertEqual(env["LOG_TO_STDOUT"], "true")
-        self.assertNotEqual(env["OPENROUTER_MODEL"], "openrouter/free")
         for key in (
             "OPENROUTER_API_KEY",
             "OPENROUTER_TOKEN",
@@ -54,6 +53,16 @@ class TestRenderBlueprint(unittest.TestCase):
     def test_readme_documents_the_start_command(self):
         readme = (REPO_ROOT / "README.md").read_text(encoding="utf-8")
         self.assertIn(self.service["startCommand"], readme)
+
+    def test_production_pins_a_free_model_the_free_tier_can_run(self):
+        env = {item["key"]: item.get("value") for item in self.service["envVars"]}
+        model = env["OPENROUTER_MODEL"]
+        self.assertTrue(
+            model == "openrouter/free" or model.endswith(":free"),
+            f"{model} is not a free model; the 50-a-day free quota would not apply",
+        )
+        self.assertEqual(env["OPENROUTER_FREE_TRIES"], "3")
+        self.assertEqual(env["OPENROUTER_FREE_DAILY_CAP"], "45")
 
     def test_the_database_uri_is_prompted_not_committed(self):
         mongo = next(

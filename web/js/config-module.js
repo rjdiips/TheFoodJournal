@@ -10,7 +10,7 @@ import './config-client.js';
 
 /** @typedef {{serverMs: number|null, waitMs: number}} TimeoutChannel */
 /** @typedef {{source: 'server'|'fallback', error: string|null, provider: string,
- *   model: string, keyRequired: boolean, parse: TimeoutChannel,
+ *   model: string, keyRequired: boolean, freeTries: number, parse: TimeoutChannel,
  *   cook: TimeoutChannel, image: TimeoutChannel}} ClientConfig */
 /** @typedef {{FALLBACK_MS: number,
  *   load(fetchImpl?: typeof fetch): Promise<ClientConfig>,

@@ -61,6 +61,9 @@ DEFAULT_PARSE_TIMEOUT = 30.0
 DEFAULT_COOK_TIMEOUT = 45.0
 DEFAULT_LOCAL_TIMEOUT = 180.0
 
+DEFAULT_FREE_TRIES = 3
+DEFAULT_FREE_DAILY_CAP = 45
+
 _PROVIDERS = {"openrouter", "local"}
 
 
@@ -136,6 +139,8 @@ class Settings(BaseSettings):
     )
     openrouter_model: str = DEFAULT_OPENROUTER_MODEL
     openrouter_base_url: str = DEFAULT_OPENROUTER_BASE_URL
+    openrouter_free_tries: int = Field(default=DEFAULT_FREE_TRIES, ge=0)
+    openrouter_free_daily_cap: int = Field(default=DEFAULT_FREE_DAILY_CAP, ge=0)
 
     local_image_api_url: str = DEFAULT_IMAGE_API_URL
     local_image_generation_enabled: bool = True

@@ -30,6 +30,9 @@ class RuntimeConfigResponse(BaseModel):
     # True when the deployment holds no OpenRouter key, so the browser must
     # supply one. The key itself is never reported.
     key_required: bool
+    # The deployment key's per-browser daily allowance, or 0 when the free
+    # tier is off. No personal count: /api/config carries no journal id.
+    free_tries: int
 
 
 # --------------------------------------------------------------- requests
@@ -117,6 +120,7 @@ class CallMeta(BaseModel):
     elapsed_ms: int = 0
     prompt_tokens: int | None = None
     completion_tokens: int | None = None
+    free_tries_left: int | None = None
 
 
 class ParseResponse(BaseModel):
