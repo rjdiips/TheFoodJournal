@@ -87,7 +87,7 @@ function paint() {
   if (forget) forget.hidden = !saved;
   if (save) save.textContent = saved ? 'Replace key' : 'Save key';
   if (tries) {
-    tries.hidden = freeTries <= 0;
+    tries.hidden = saved || freeTries <= 0;
     tries.textContent =
       triesLeft === null
         ? `${freeTries} free AI tries included today.`
@@ -150,9 +150,8 @@ export function mountKeySettings(slot, options = {}) {
   panel.className = 'npkey-settings';
   panel.innerHTML = local
     ? `<p class="npkey-local"><strong>Local model.</strong> This deployment runs its
-        own model, so Estimate and Cook need no key. Nothing here is sent to OpenRouter.</p>`
-    : `<p class="npkey-hint npkey-tries" hidden></p>
-      <form class="npkey-form" novalidate>
+        own model, so Estimate and Create a meal need no key. Nothing here is sent to OpenRouter.</p>`
+    : `<form class="npkey-form" novalidate>
       <label class="npkey-field"><span>OpenRouter key</span>
         <input type="password" spellcheck="false" autocomplete="off"
           placeholder="${PLACEHOLDER_EMPTY}" aria-describedby="npKeyNote" />
@@ -163,6 +162,7 @@ export function mountKeySettings(slot, options = {}) {
       <div class="npkey-foot">
         <button type="submit" class="npkey-save">Save key</button>
         <button type="button" class="npkey-forget" hidden>Remove key</button>
+        <p class="npkey-hint npkey-tries" hidden></p>
       </div>
     </form>`;
 

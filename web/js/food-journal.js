@@ -1390,6 +1390,21 @@ async function loadTimeouts(){
     freeTries:timeoutConfig.freeTries,
     open:()=>activateTab('settings'),
   });
+  applyKeyIntro(timeoutConfig.provider);
+}
+
+/* A deployment with its own model has nothing to paste, so the Key tab must not
+   keep asking for one. */
+function applyKeyIntro(provider){
+  if(provider!=='local') return;
+  const kicker=document.getElementById('keyKicker');
+  const heading=document.getElementById('keyHeading');
+  const deck=document.getElementById('keyDeck');
+  const note=document.getElementById('keyNoteText');
+  if(kicker) kicker.textContent='The local model';
+  if(heading) heading.innerHTML='No key,<br /><em>no setup.</em>';
+  if(deck) deck.textContent='This copy of the app runs its own model. Estimate and Create a meal work without a key.';
+  if(note) note.textContent='Nothing here is sent to OpenRouter. There is no key to paste or keep.';
 }
 
 async function boot(){

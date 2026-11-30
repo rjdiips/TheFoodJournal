@@ -297,9 +297,13 @@
     <div id="panel-settings" class="section" role="tabpanel" aria-labelledby="tab-settings">
       <section class="a-settings">
         <div>
-          <span class="kicker">The model key</span>
-          <h1 class="a-display">Your key,<br /><em>your meals.</em></h1>
-          <p class="a-deck">Estimate, on Log a meal, and Cook, on Create a meal, are the two AI calls here. A key you paste stays in this browser tab, is sent only with those two, and is gone when you close the tab.</p>
+          <span class="kicker" id="keyKicker">The model key</span>
+          <h1 class="a-display" id="keyHeading">Your key,<br /><em>your meals.</em></h1>
+          <p class="a-deck" id="keyDeck">The AI behind Estimate and Create a meal needs a key once your free tries run out. A free one from OpenRouter is all it takes; the app uses it only for those two.</p>
+          <aside class="a-note">
+            <span class="kicker">A note</span>
+            <p id="keyNoteText">It stays in this browser tab. We never store it, and you can remove it any time &mdash; closing the tab clears it too.</p>
+          </aside>
         </div>
         <div id="keySlot"></div>
       </section>

@@ -79,7 +79,10 @@
   background: rgba(91, 106, 78, .08);
   color: var(--accent, var(--olive, #4c5a41));
 }
-.npkey-foot { display: flex; align-items: center; gap: 16px; padding-top: 22px; }
+.npkey-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 16px; padding-top: 22px; }
+/* The free-tries counter is a status, not an instruction: it sits at the end of
+   the action row and disappears once a saved key makes it irrelevant. */
+.npkey-tries { margin: 0 0 0 auto; }
 .npkey-save, .npkey-forget {
   font-family: var(--sans);
   font-size: 11.5px;
