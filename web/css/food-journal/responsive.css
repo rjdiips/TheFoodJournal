@@ -28,6 +28,7 @@
   .recipe-body { padding: 20px 22px; }
   .recipe-title { font-size: 24px; }
   .recipe-detail { grid-template-columns: minmax(0, 1fr); gap: 16px; }
+  .recipe-steps--split { column-count: 1; }
   .recipe-footer { margin-top: 8px; padding-top: 0; }
   .a-form__grid { grid-template-columns: minmax(0, 1fr); }
   .a-grid--head { display: none; }

@@ -549,6 +549,14 @@ button:disabled { cursor: not-allowed; opacity: .7; }
 .recipe-facts strong { color: var(--ink); font-family: var(--sans); font-size: 15px; font-weight: 800; font-variant-numeric: tabular-nums; line-height: 1; }
 .recipe-facts span { color: var(--muted); font-family: var(--sans); font-size: 9.5px; font-weight: 700; }
 .recipe-footer { display: flex; justify-content: flex-end; margin-top: auto; padding-top: 12px; }
+
+/* No photo window: the card is a single column, so the body keeps the detail
+   grid and nutrition box but loses the media column. Steps split in two only
+   when they are long enough (the class is added at four steps or more). */
+.recipe-card--no-media { display: block; }
+.recipe-steps--split { display: block; column-count: 2; column-gap: 42px; }
+.recipe-steps--split li { break-inside: avoid; margin-bottom: 9px; }
+.recipe-card--no-media .recipe-footer { margin-top: 12px; padding-top: 0; }
 .recipe-add {
   width: auto;
   min-height: 40px;

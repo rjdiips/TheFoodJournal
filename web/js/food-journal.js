@@ -161,13 +161,6 @@ function recipePlate(index){
   return plate;
 }
 
-/* The plate study is square artwork, so let it cover the media box like an
-   image instead of stretching with it; the box clips the overflow. */
-function attachPlate(media,index){
-  media.classList.add('recipe-media--plate');
-  media.appendChild(recipePlate(index));
-}
-
 let recipeImageQueue=Promise.resolve();
 /* The recipe call and its image calls, kept for the ledger under the results. */
 /** @type {Array<{title:string,status:string,ms:number|null}|null>|null} */
@@ -185,30 +178,37 @@ function renderRecipes(recipes){
   recipes.forEach((recipe,index)=>{
     const card=document.createElement('article'); card.className='recipe-card';
 
-    const media=document.createElement('div'); media.className='recipe-media';
-    if(recipe.image){
-      const image=document.createElement('img');
-      image.className='recipe-image'; image.src=recipe.image; image.alt='AI generated image of '+recipe.title;
-      image.loading='lazy'; media.appendChild(image);
-    }else if(recipe.image_pending && !recipe.image_unavailable){
-      const frame=document.createElement('div');
-      frame.className='recipe-image-frame';
-      frame.setAttribute('role','img');
-      frame.setAttribute('aria-label','Recipe photo is developing');
-      const haze=document.createElement('div');
-      haze.className='recipe-image-haze'; haze.setAttribute('aria-hidden','true');
-      frame.appendChild(haze);
-      const loading=document.createElement('div');
-      loading.className='recipe-image-loading'; loading.setAttribute('aria-hidden','true');
-      addText(loading,'span','','recipe-loading-ring');
-      addText(loading,'span','Developing image');
-      frame.appendChild(loading);
-      media.appendChild(frame);
-      imageJobs.push({recipe,frame,index});
+    /* With image generation off there is no photo to wait for and no plate to
+       stand in: the card has no media column at all, so the recipe and its
+       nutrition take the full width. A failed call still falls back to the
+       plate below, because that run did have images enabled. */
+    const wantsImage=Boolean(recipe.image) || (recipe.image_pending && !recipe.image_unavailable);
+    if(wantsImage){
+      const media=document.createElement('div'); media.className='recipe-media';
+      if(recipe.image){
+        const image=document.createElement('img');
+        image.className='recipe-image'; image.src=recipe.image; image.alt='AI generated image of '+recipe.title;
+        image.loading='lazy'; media.appendChild(image);
+      }else{
+        const frame=document.createElement('div');
+        frame.className='recipe-image-frame';
+        frame.setAttribute('role','img');
+        frame.setAttribute('aria-label','Recipe photo is developing');
+        const haze=document.createElement('div');
+        haze.className='recipe-image-haze'; haze.setAttribute('aria-hidden','true');
+        frame.appendChild(haze);
+        const loading=document.createElement('div');
+        loading.className='recipe-image-loading'; loading.setAttribute('aria-hidden','true');
+        addText(loading,'span','','recipe-loading-ring');
+        addText(loading,'span','Developing image');
+        frame.appendChild(loading);
+        media.appendChild(frame);
+        imageJobs.push({recipe,frame,index});
+      }
+      card.appendChild(media);
     }else{
-      attachPlate(media,index);
+      card.classList.add('recipe-card--no-media');
     }
-    card.appendChild(media);
 
     const body=document.createElement('div'); body.className='recipe-body';
     const topline=document.createElement('div'); topline.className='recipe-topline';
@@ -235,6 +235,9 @@ function renderRecipes(recipes){
     const instructions=document.createElement('div'); instructions.className='recipe-instructions';
     const aside=document.createElement('div'); aside.className='recipe-aside';
     const list=document.createElement('ol'); list.className='recipe-steps';
+    /* Two columns only when there are enough steps to fill both; three steps
+       split 2/1 and leave a stub of a second column. Four split 2/2. */
+    if(!wantsImage && recipe.steps.length>=4) list.classList.add('recipe-steps--split');
     recipe.steps.forEach(step=>addText(list,'li',step));
     instructions.appendChild(list);
 
