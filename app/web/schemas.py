@@ -51,6 +51,14 @@ class AuthConfigResponse(BaseModel):
     app_id: str | None = Field(default=None, alias="appId")
 
 
+class AuthSessionResponse(BaseModel):
+    """The verified account identity, with no tokens or admin data."""
+
+    uid: str
+    email: str | None = None
+    name: str | None = None
+
+
 # --------------------------------------------------------------- requests
 
 

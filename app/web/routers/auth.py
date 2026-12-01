@@ -6,9 +6,11 @@ credentials change only on restart. The response never carries the server-only
 admin credential.
 """
 
-from fastapi import APIRouter, Request
+from fastapi import APIRouter, Depends, Request
 
-from ..schemas import AuthConfigResponse
+from ...auth.firebase import AuthIdentity
+from ..dependencies import require_auth_identity
+from ..schemas import AuthConfigResponse, AuthSessionResponse
 
 
 router = APIRouter(prefix="/api/auth", tags=["auth"])
@@ -36,3 +38,13 @@ def config(request: Request):
         "project_id": settings.firebase_project_id,
         "app_id": settings.firebase_app_id,
     }
+
+
+@router.get(
+    "/session",
+    response_model=AuthSessionResponse,
+    response_model_exclude_none=True,
+)
+def session(identity: AuthIdentity = Depends(require_auth_identity)):
+    """The verified UID and presentable profile fields; never a token."""
+    return {"uid": identity.uid, "email": identity.email, "name": identity.name}

@@ -9,32 +9,113 @@ anyio==4.16.0
     #   httpx
     #   starlette
     #   watchfiles
+cachecontrol==0.15.0
+    # via firebase-admin
 certifi==2026.11.20
     # via
     #   httpcore
     #   httpx
+    #   requests
+cffi==2.1.1 ; platform_python_implementation != 'PyPy'
+    # via cryptography
+charset-normalizer==3.5.3
+    # via requests
 click==8.5.1
     # via uvicorn
+cryptography==50.0.2
+    # via
+    #   firebase-admin
+    #   google-auth
+    #   pyjwt
 dnspython==2.9.2
     # via pymongo
 fastapi==0.158.1
     # via -r requirements.txt
+firebase-admin==7.8.0
+    # via -r requirements.txt
+google-api-core==2.44.0
+    # via
+    #   firebase-admin
+    #   google-cloud-core
+    #   google-cloud-firestore
+    #   google-cloud-storage
+google-auth==2.63.1
+    # via
+    #   google-api-core
+    #   google-cloud-core
+    #   google-cloud-firestore
+    #   google-cloud-storage
+google-cloud-core==2.8.0
+    # via
+    #   google-cloud-firestore
+    #   google-cloud-storage
+google-cloud-firestore==2.34.1 ; platform_python_implementation != 'PyPy'
+    # via firebase-admin
+google-cloud-storage==3.17.2
+    # via firebase-admin
+google-crc32c==1.9.0
+    # via
+    #   google-cloud-storage
+    #   google-resumable-media
+google-resumable-media==2.11.0
+    # via google-cloud-storage
+googleapis-common-protos==1.76.0
+    # via
+    #   google-api-core
+    #   grpcio-status
+grpcio==1.86.0 ; platform_python_implementation != 'PyPy'
+    # via
+    #   google-api-core
+    #   google-cloud-firestore
+    #   grpcio-status
+grpcio-status==1.86.0 ; platform_python_implementation != 'PyPy'
+    # via google-api-core
 h11==0.16.0
     # via
     #   httpcore
     #   uvicorn
+h2==4.4.1
+    # via httpx
+hpack==4.2.0
+    # via h2
 httpcore==1.0.9
     # via httpx
 httptools==0.9.0
     # via uvicorn
 httpx==0.28.1
-    # via -r requirements.txt
+    # via
+    #   -r requirements.txt
+    #   firebase-admin
+hyperframe==6.1.0
+    # via h2
 idna==3.20
     # via
     #   anyio
     #   httpx
+    #   requests
+msgpack==1.2.4
+    # via cachecontrol
 opentelemetry-api==1.45.2
-    # via fastapi
+    # via
+    #   fastapi
+    #   google-api-core
+proto-plus==1.29.0
+    # via
+    #   google-api-core
+    #   google-cloud-firestore
+protobuf==7.36.2
+    # via
+    #   google-api-core
+    #   google-cloud-firestore
+    #   googleapis-common-protos
+    #   grpcio-status
+    #   proto-plus
+pyasn1==0.6.5
+    # via pyasn1-modules
+pyasn1-modules==0.4.2
+    # via google-auth
+pycparser==3.12 ; implementation_name != 'PyPy' and platform_python_implementation != 'PyPy'
+    # via cffi
 pydantic==2.14.4
     # via
     #   fastapi
@@ -43,6 +124,8 @@ pydantic-core==2.50.5
     # via pydantic
 pydantic-settings==2.16.2
     # via -r requirements.txt
+pyjwt==2.15.1
+    # via firebase-admin
 pymongo==4.20.0
     # via -r requirements.txt
 python-dotenv==1.2.4
@@ -51,12 +134,18 @@ python-dotenv==1.2.4
     #   uvicorn
 pyyaml==6.0.4
     # via uvicorn
+requests==2.34.2
+    # via
+    #   cachecontrol
+    #   google-api-core
+    #   google-cloud-storage
 starlette==1.10.0
     # via fastapi
 typing-extensions==4.16.0
     # via
     #   anyio
     #   fastapi
+    #   grpcio
     #   opentelemetry-api
     #   pydantic
     #   pydantic-core
@@ -67,6 +156,8 @@ typing-inspection==0.4.5
     #   fastapi
     #   pydantic
     #   pydantic-settings
+urllib3==2.8.0
+    # via requests
 uvicorn==0.54.0
     # via -r requirements.txt
 uvloop==0.23.0 ; platform_python_implementation != 'PyPy' and sys_platform != 'cygwin' and sys_platform != 'win32'

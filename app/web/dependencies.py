@@ -11,6 +11,11 @@ from urllib.parse import urlsplit
 
 from fastapi import Depends, HTTPException, Request
 
+from ..auth.firebase import (
+    AuthIdentity,
+    AuthServiceUnavailable,
+    InvalidAuthToken,
+)
 from ..config import MAX_REQUEST_BYTES, ConfigurationError, Settings
 from ..journal import store, usage
 from ..logging_config import LOGGER
@@ -88,6 +93,54 @@ def journal_id(request: Request) -> str:
     if not identifier:
         raise HTTPException(400, "X-Journal-Id must be 32 lowercase hex characters.")
     return identifier
+
+
+_INVALID_AUTH = "Your sign-in session is invalid or has expired. Sign in again."
+_AUTH_UNAVAILABLE = "Sign-in could not be verified right now. Try again in a moment."
+
+
+def _bearer_token(request: Request) -> str | None:
+    """The token from an exactly-formed ``Bearer <token>`` header.
+
+    A missing header is anonymous. Any other header is present-but-invalid and
+    raises 401 here so a malformed value cannot quietly become anonymous.
+    """
+    header = request.headers.get("authorization")
+    if header is None:
+        return None
+    parts = header.split(" ")
+    if len(parts) != 2 or parts[0].lower() != "bearer" or not parts[1]:
+        raise HTTPException(401, _INVALID_AUTH)
+    return parts[1]
+
+
+def request_auth_identity(request: Request) -> AuthIdentity | None:
+    """Return the verified identity, or None when the request has no token.
+
+    A present header is never allowed to fall back to the anonymous journal:
+    an invalid token is 401, and an unavailable verifier is a retryable 503.
+    Auth being disabled does not make a present header anonymous either.
+    """
+    token = _bearer_token(request)
+    if token is None:
+        return None
+    verifier = getattr(request.app.state, "auth_verifier", None)
+    if verifier is None:
+        raise HTTPException(401, "Sign in is not available on this server.")
+    try:
+        return verifier.verify(token)
+    except InvalidAuthToken as error:
+        raise HTTPException(401, _INVALID_AUTH) from error
+    except AuthServiceUnavailable as error:
+        raise HTTPException(503, _AUTH_UNAVAILABLE) from error
+
+
+def require_auth_identity(request: Request) -> AuthIdentity:
+    """Return the verified identity, refusing a request that carries none."""
+    identity = request_auth_identity(request)
+    if identity is None:
+        raise HTTPException(401, "Sign in to use this feature.")
+    return identity
 
 
 def current_settings(request: Request) -> Settings:

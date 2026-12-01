@@ -13,6 +13,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO_ROOT))
@@ -57,9 +58,13 @@ class AuthApiTestCase(ApiTestCase):
         """Re-enter the lifespan so the auth settings snapshot is refreshed.
 
         Auth settings are lifespan-scoped, so a test that changes them must
-        recreate the client it makes requests with.
+        recreate the client it makes requests with. These tests cover the
+        public config snapshot, not token verification, so they inject a
+        stand-in verifier and the lifespan does not try to build a real
+        Firebase app from the placeholder credential above.
         """
         self.client.__exit__(None, None, None)
+        self.app.state.auth_verifier = mock.Mock()
         self.client.__enter__()
 
 

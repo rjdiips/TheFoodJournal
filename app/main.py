@@ -9,6 +9,7 @@ import httpx
 import uvicorn
 from fastapi import FastAPI
 
+from .auth.firebase import FirebaseVerifier
 from .config import (
     IMAGE_CACHE_DIR,
     ConfigurationError,
@@ -28,6 +29,8 @@ async def lifespan(application):
     # Auth is configured once per process. Unlike the live-reloaded settings,
     # a credential or Firebase change needs a restart.
     application.state.auth_settings = settings
+    if application.state.auth_verifier is None and settings.auth_enabled:
+        application.state.auth_verifier = FirebaseVerifier.from_settings(settings)
     configure_logging(settings.log_to_stdout)
     client = httpx.AsyncClient(transport=application.state.http_transport)
     application.state.transport = ProviderTransport(
@@ -59,6 +62,7 @@ def create_app(
     image_cache_dir: Path | None = None,
     http_transport: httpx.AsyncBaseTransport | None = None,
     retry_delays=None,
+    auth_verifier=None,
 ) -> FastAPI:
     application = FastAPI(
         title="NutriParse",
@@ -76,6 +80,8 @@ def create_app(
     application.state.journal_id_override = None
     # Filled by the lifespan; auth routes read this snapshot, not live settings.
     application.state.auth_settings = None
+    # Tests inject a verifier; production builds the real one in the lifespan.
+    application.state.auth_verifier = auth_verifier
     application.state.image_cache_dir = Path(image_cache_dir or IMAGE_CACHE_DIR)
     # Tests inject a stubbed transport; production uses a real one.
     application.state.http_transport = http_transport
