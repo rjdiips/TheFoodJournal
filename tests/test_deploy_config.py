@@ -6,6 +6,14 @@ from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 
+FIREBASE_KEYS = (
+    "FIREBASE_ADMIN_CREDENTIALS_JSON",
+    "FIREBASE_API_KEY",
+    "FIREBASE_AUTH_DOMAIN",
+    "FIREBASE_PROJECT_ID",
+    "FIREBASE_APP_ID",
+)
+
 try:
     import yaml
 except Exception as error:  # pragma: no cover - only without PyYAML
@@ -70,6 +78,92 @@ class TestRenderBlueprint(unittest.TestCase):
         )
         self.assertIs(mongo.get("sync"), False)
         self.assertNotIn("value", mongo)
+
+    def test_the_blueprint_turns_accounts_on_as_a_plain_value(self):
+        env = {item["key"]: item for item in self.service["envVars"]}
+        self.assertEqual(env["AUTH_ENABLED"].get("value"), "true")
+        self.assertNotIn("sync", env["AUTH_ENABLED"])
+
+    def test_firebase_secrets_are_prompted_not_committed(self):
+        env = {item["key"]: item for item in self.service["envVars"]}
+        for key in FIREBASE_KEYS:
+            self.assertIs(env[key].get("sync"), False)
+            self.assertNotIn("value", env[key])
+        self.assertNotIn("private_key", (REPO_ROOT / "render.yaml").read_text())
+
+
+class TestAccountsDocumentation(unittest.TestCase):
+    def setUp(self):
+        self.readme = (REPO_ROOT / "README.md").read_text(encoding="utf-8").lower()
+
+    def test_the_readme_walks_the_owner_through_firebase_console_setup(self):
+        for phrase in (
+            "enable email/password",
+            "google",
+            "one account per email",
+            "authorized domains",
+            "localhost",
+            "onrender.com",
+            "reset email",
+            "action url",
+            "minimum of 8 characters",
+        ):
+            self.assertIn(phrase, self.readme)
+
+    def test_the_readme_documents_the_service_account_least_privilege(self):
+        for phrase in (
+            "service account",
+            "firebase authentication admin",
+            "firebaseauth.users.get",
+            "never commit",
+        ):
+            self.assertIn(phrase, self.readme)
+
+    def test_the_readme_documents_auth_enablement_and_the_restart_rule(self):
+        self.assertIn("auth_enabled=true", self.readme)
+        self.assertIn("restart", self.readme)
+
+    def test_the_readme_documents_account_combine_and_sign_out_behaviour(self):
+        for phrase in (
+            "device journal",
+            "account journal",
+            "combine journals",
+            "use account journal",
+            "sign out",
+        ):
+            self.assertIn(phrase, self.readme)
+
+    def test_the_readme_states_that_sync_is_not_realtime(self):
+        self.assertIn("no realtime sync", self.readme)
+        self.assertIn("next read", self.readme)
+
+    def test_the_readme_gives_a_two_browser_verification(self):
+        self.assertIn("two browsers", self.readme)
+        self.assertIn("second browser", self.readme)
+
+    def test_the_readme_documents_the_auth_disabled_fallback(self):
+        self.assertIn("auth_enabled=false", self.readme)
+        self.assertIn("exactly as before", self.readme)
+
+
+class TestDocumentationVocabulary(unittest.TestCase):
+    def test_the_glossary_names_the_account_vocabulary(self):
+        glossary = (REPO_ROOT / "GLOSSARY.md").read_text(encoding="utf-8")
+        for term in (
+            "**Account**:",
+            "**Device journal**:",
+            "**Account journal**:",
+            "**Claim**:",
+            "**Combine**:",
+        ):
+            self.assertIn(term, glossary)
+
+    def test_the_example_environment_keeps_auth_off_and_lists_every_setting(self):
+        example = (REPO_ROOT / ".env.example").read_text(encoding="utf-8")
+        self.assertIn("AUTH_ENABLED=false", example)
+        for key in FIREBASE_KEYS:
+            self.assertIn(f"{key}=", example)
+        self.assertNotIn("private_key", example.lower())
 
 
 if __name__ == "__main__":

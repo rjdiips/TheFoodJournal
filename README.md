@@ -10,7 +10,7 @@ Turn free text about food into structured, validated nutrition data. A prompt-fi
 
 <p align="center"><sub><b>Today.</b> Calories against the goal, macros plated, and the day's menu — one record, read at a glance.</sub></p>
 
-Jump to: [Features](#features) · [File layout](#file-layout) · [Tech stack](#tech-stack) · [Quick start](#quick-start) · [Deploy](#deploy) · [Configuration](#configuration) · [Web interface](#web-interface) · [Journals](#journals) · [Local models](#local-models-no-cloud-calls) · [Tests](#tests) · [Model evaluation](#model-evaluation)
+Jump to: [Features](#features) · [File layout](#file-layout) · [Tech stack](#tech-stack) · [Quick start](#quick-start) · [Deploy](#deploy) · [Configuration](#configuration) · [Web interface](#web-interface) · [Journals](#journals) · [Accounts](#accounts-optional) · [Local models](#local-models-no-cloud-calls) · [Tests](#tests) · [Model evaluation](#model-evaluation)
 
 ## Features
 
@@ -21,6 +21,7 @@ Jump to: [Features](#features) · [File layout](#file-layout) · [Tech stack](#t
 - **Manual entry** — add a row by hand when you already know the numbers, or when the model is unreachable
 - Every parsed name and number stays editable, and failures surface as typed messages with a retry
 - Each browser gets its own journal, kept in MongoDB Atlas and reached with an id this browser holds (`app/journal/store.py`)
+- **Optional accounts** — sign in with Google or email/password, carry a device journal into the account, and reach the same journal from another browser; auth stays off unless configured
 - A committed evaluation harness scores `/api/parse` against reference calorie ranges
 
 ## File layout
@@ -33,13 +34,14 @@ app/
   logging_config.py    rotating model and image logs
   main.py              FastAPI factory, router wiring, server entry point
   journal/store.py     per-browser journals: validation, Mongo documents, revision guard
+  auth/firebase.py     Firebase Admin token verification and verified-UID account ids
   services/            llm.py, nutrition.py, recipes.py, images.py, transport.py
   web/
     dependencies.py    JSON body rules, same-origin guard, journal/LLM helpers
     http.py            one JSON response shape, API headers, exception handlers
     schemas.py         Pydantic request/response models behind /docs
     static.py          /assets mount plus explicit page and legacy asset routes
-    routers/           health.py, runtime.py, journal.py, ai.py, images.py
+    routers/           health.py, runtime.py, journal.py, ai.py, images.py, auth.py
 web/
   pages/               nutriparse.html, food-journal.html
   css/nutriparse/      base, compose, results, recipes, journal
@@ -48,6 +50,7 @@ web/
   js/nutriparse/       boot entry plus request, estimate, recipes, inspector, journal, samples
   js/food-journal.js   Food Journal module entry: today, compose, history, goal, alchemist
   js/journal-store.js  shared journal API as ES modules; both pages import it
+  js/auth/             shared sign-in dialog, Firebase client, and session resolution
   js/config-client.js  server-driven AI timeouts, kept as a classic script for the Node test
   js/config-module.js  ES-module interface to config-client.js
   fonts/               self-hosted woff2 for the Food Journal, with OFL licences
@@ -58,7 +61,7 @@ scripts/
 tests/                 store, asset-link, settings, FastAPI, browser config-loader, and JS type-check tests
 evals/                 parse evaluation harness, fixtures, and committed results
 screenshots/           the screenshots used in this README
-requirements.txt       backend dependencies (FastAPI, Uvicorn, pydantic-settings, httpx, pymongo)
+requirements.txt       backend dependencies (FastAPI, Uvicorn, pydantic-settings, httpx, pymongo, firebase-admin)
 requirements-dev.txt   adds mongomock for the store tests
 package.json            dev-only Node manifest for the JavaScript type check
 tsconfig*.json          TypeScript options and script graphs for both pages
@@ -76,7 +79,7 @@ New files are served from `/assets/`, which mounts only `web/`; source, `.env`, 
 | Frontend | HTML5, CSS, and plain JavaScript — no framework, bundler, or build step |
 | LLM providers | OpenRouter by default; any OpenAI-compatible endpoint for local inference — Ollama, llama.cpp, LM Studio, vLLM |
 | Image generation | stable-diffusion.cpp CUDA build serving SDXL-Turbo through an AUTOMATIC1111-compatible API |
-| Persistence | MongoDB Atlas (`pymongo`), one document per browser journal, with validation and an optimistic-concurrency counter |
+| Persistence | MongoDB Atlas (`pymongo`), one document per journal — anonymous device or Firebase account — with validation and an optimistic-concurrency counter |
 | Configuration | One typed `pydantic-settings` object for `.env` and the process environment, with process variables taking priority and mtime-based live reload |
 | Testing | Python `unittest` for the store and routes, Node's runner for the browser config loader, and TypeScript `checkJs` for the browser scripts |
 
@@ -132,6 +135,12 @@ Prefer **New → Blueprint** with the committed `render.yaml`; Render reads the 
 | `OPENROUTER_API_KEY` | the owner's key, pasted in the dashboard (never in `render.yaml`) |
 | `LOCAL_IMAGE_GENERATION_ENABLED` | `false` |
 | `LOG_TO_STDOUT` | `true` |
+| `AUTH_ENABLED` | `true` in `render.yaml`; set `false` to deploy the anonymous app |
+| `FIREBASE_API_KEY` | the Firebase web app's public API key, prompted by Render |
+| `FIREBASE_AUTH_DOMAIN` | the Firebase auth domain, for example `your-project.firebaseapp.com` |
+| `FIREBASE_PROJECT_ID` | the Firebase project id |
+| `FIREBASE_APP_ID` | the Firebase web app id |
+| `FIREBASE_ADMIN_CREDENTIALS_JSON` | the service-account JSON on one line, prompted by Render; never committed |
 
 Production sets a key so visitors can try the AI before signing up, and that key is rationed (see Configuration); a visitor who runs out is asked for their own free key, which costs nothing.
 
@@ -141,14 +150,16 @@ Production sets a key so visitors can try the AI before signing up, and that key
 - A manual entry survives a page reload and a redeploy.
 - Estimate works after pasting an OpenRouter key.
 - Cook reports images unavailable instead of failing.
+- `GET /api/auth/config` returns `{"enabled":false}` with auth off, and only the four public browser fields plus `enabled` with auth on.
+- Signing in on a second browser shows the same account journal after its next read.
 
 ### Free-tier limits
 
-The service spins down after 15 minutes idle and takes 30–60 seconds to wake. It runs one instance only, so the journal store must tolerate no shared cache. Atlas M0 has no point-in-time restore. The journal id is a bearer capability, not authentication: anyone holding it can read and write that journal. The AI allowance on the deployment key is 3 calls per browser per UTC day and 45 per day in total; clearing the journal id gives that browser a new allowance, and `$10` of OpenRouter credit raises OpenRouter's own cap to 1,000/day for the same code.
+The service spins down after 15 minutes idle and takes 30–60 seconds to wake. It runs one instance only, so the journal store must tolerate no shared cache. Atlas M0 has no point-in-time restore. An anonymous journal id is a bearer capability, not authentication: anyone holding it can read and write that journal, and a device journal consumed by an account returns 410 to anonymous readers. Account journals are reached only with a verified Firebase token, and claim/combine require MongoDB multi-document transactions — Atlas M0 qualifies as a replica set, but a standalone local `mongod` does not. The AI allowance on the deployment key is 3 calls per browser per UTC day and 45 per day in total; clearing the journal id gives that browser a new allowance, and `$10` of OpenRouter credit raises OpenRouter's own cap to 1,000/day for the same code.
 
 ## Configuration
 
-Runtime settings live in `.env` (start from `.env.example`) and are parsed into one typed `app.config.Settings` object. Process environment variables override the file, including the image options and the legacy `OPENROUTER_TOKEN` / `OPEN_ROUTER_API_KEY` aliases. The server compares the file's mtime on each request, so an edit applies to the next request without a restart. Invalid values stop startup with a message naming the setting; `LLM_TIMEOUT` is the exception and falls back to the provider default (30 s for parsing and 45 s for recipes on OpenRouter, 180 s for a local model).
+Runtime settings live in `.env` (start from `.env.example`) and are parsed into one typed `app.config.Settings` object. Process environment variables override the file, including the image options and the legacy `OPENROUTER_TOKEN` / `OPEN_ROUTER_API_KEY` aliases. The server compares the file's mtime on each request, so most edits apply to the next request without a restart. Auth settings are the exception: `AUTH_ENABLED` and the five Firebase values are read once in the application lifespan, so changing one requires a restart. Invalid values stop startup with a message naming the setting; `LLM_TIMEOUT` is the exception and falls back to the provider default (30 s for parsing and 45 s for recipes on OpenRouter, 180 s for a local model).
 
 `MONGODB_URI` is required and `MONGODB_DB` defaults to `calorie-tracker`. Keep the connection string in the environment or a local `.env`, never in Git; a missing URI fails startup. The client is created once at startup and closed on shutdown, with no startup ping.
 
@@ -194,7 +205,7 @@ The older Compose page keeps its `?sample=1` / `?sample=cook` previews and `?vie
 
 ## Journals
 
-Each browser owns one journal. On the first visit the page creates a 32-hex id with `crypto.getRandomValues`, stores it in `localStorage` under `np_journal_id`, and sends it as `X-Journal-Id` on every journal request. The id is the only key: clearing browser storage loses that journal, and two browsers never share one. History's **Restore or delete this journal** panel (or `?journal=<id>`) opens and manages it.
+While signed out, each browser owns one anonymous **device journal**. On the first visit the page creates a 32-hex id with `crypto.getRandomValues`, stores it in `localStorage` under `np_journal_id`, and sends it as `X-Journal-Id` on every journal request. The id is the only key: clearing browser storage loses that journal, and two browsers never share one. History's **Restore or delete this journal** panel (or `?journal=<id>`) opens and manages it. Signed-in writes use the account journal derived from the verified Firebase UID instead (see [Accounts](#accounts-optional)).
 
 | Endpoint | Body | Returns |
 | --- | --- | --- |
@@ -206,6 +217,70 @@ Each browser owns one journal. On the first visit the page creates a 32-hex id w
 | `DELETE /api/journal` | — | an empty document; only the calling journal is wiped |
 
 Every request needs an `X-Journal-Id`; a missing or malformed one is refused with 400 rather than defaulting to another journal. `app/journal/store.py` holds the rules: validation, id assignment, creation on the first write, and revision-guarded writes. Journal writes also check the request's `Origin` against its own `Host`, so an https reverse proxy works without deriving a port from the scheme. Rows saved by an earlier version in `localStorage` under `ct_data` migrate once on first load; two tabs loading at the same instant can produce duplicates.
+
+## Accounts (optional)
+
+Accounts are off by default. With `AUTH_ENABLED=false` the app is the pre-auth app: `GET /api/auth/config` returns `{"enabled":false}`, the Sign in button stays hidden, and every anonymous journal route behaves exactly as before. The committed Render Blueprint sets `AUTH_ENABLED=true`, so a Blueprint deployment offers accounts once the prompted Firebase values are supplied; set it back to `false` to deploy without them.
+
+When accounts are on, a quiet **Sign in** button sits at the right of the masthead. One dialog handles Google, email/password sign-in, account creation, and password reset. Creating an account asks for an email and one password with a minimum of 8 characters and a Show/Hide toggle. Wrong credentials share one generic message, and password reset gives the neutral "If an account exists, a reset link is on its way" response. The account menu shows the display name, email, sync state, and **Sign out**. The label **Synced** appears only after the account journal has been read successfully.
+
+### Firebase console setup
+
+1. Create a Firebase project and add a web app. Copy the four public browser values (`apiKey`, `authDomain`, `projectId`, `appId`); they are identifiers, not secrets.
+2. In **Authentication → Sign-in method**, enable Email/Password and Google.
+3. In **Authentication → Settings**, enable **One account per email address** and email-enumeration protection where the project offers it.
+4. In **Authentication → Settings → Password policy**, require a minimum of 8 characters, matching the dialog. A stricter policy rejects passwords the dialog accepts.
+5. Under **Authentication → Settings → Authorized domains**, keep `localhost` for development and add the Render hostname, for example `food-journal.onrender.com`; add any custom domain too. Google sign-in fails from a domain that is not listed.
+6. Under **Authentication → Templates → Password reset**, set the sender name/address. Leave the reset email action URL at Firebase's default hosted reset page: the app calls `sendPasswordResetEmail` without a custom action URL and has no reset-code handler, so pointing the action URL at the app origin would land on an unhandled page. If you add a handler later, set the action URL to the deployed origin and authorize that domain.
+7. Under **Project settings → Service accounts**, choose **Generate new private key** for a service account. The console's default account usually carries broad Editor permissions; for least privilege, instead create a dedicated service account in Google Cloud IAM with only **Firebase Authentication Admin** (or a custom role containing `firebaseauth.users.get`, which revocation checks use) and download its JSON key. Do not grant Firestore, Storage, or project-owner roles. Download the JSON once and keep it out of Git: never commit it, put it in `.env.example`, or put it in `render.yaml`.
+
+With **One account per email address**, each email maps to one Firebase user and the sign-in order matters. If a password account exists first, **Continue with Google** for the same address is refused with "This email is already linked to a different sign-in method. Use that method instead."; sign in with the password. If the Google account exists first, email/password sign-in reports the generic wrong-credentials message and **Create an account** reports that the email already has an account; use Google. The server derives the journal from the verified Firebase UID and never merges users by email. Any collision Firebase cannot resolve stays a sign-in error and never creates a second journal silently.
+
+### Local setup
+
+Set the six values in `.env` (or the process environment) and restart:
+
+```env
+AUTH_ENABLED=true
+FIREBASE_API_KEY=<web API key>
+FIREBASE_AUTH_DOMAIN=<project>.firebaseapp.com
+FIREBASE_PROJECT_ID=<project>
+FIREBASE_APP_ID=<web app id>
+FIREBASE_ADMIN_CREDENTIALS_JSON=<downloaded service-account JSON on one line>
+```
+
+The first four are public browser identifiers. `FIREBASE_ADMIN_CREDENTIALS_JSON` is the server-only service-account JSON; paste it on one line or supply it through the host's secret settings, and never log or commit it. With `AUTH_ENABLED=true`, startup fails and names every missing value; validation is skipped entirely when auth is off. Auth settings are lifespan-scoped: changing any of them requires a restart, unlike the other `.env` values that reload between requests. The server verifies each ID token with Firebase Admin, including signature, expiry, issuer, audience, revocation, and disabled-user checks, and never logs passwords, `Authorization` headers, ID tokens, credential JSON, or auth request bodies. `GET /api/auth/config` exposes only the four public browser fields plus `enabled`, never the admin credential.
+
+### Render
+
+`render.yaml` sets `AUTH_ENABLED=true` and declares all five Firebase variables with `sync: false`, so Render prompts for them at Blueprint creation and none has a committed `value`. Paste the four public identifiers and the service-account JSON into those prompts; the JSON is stored only in Render's environment. An enabled deployment with a blank Firebase value fails startup by design. To run without accounts, set `AUTH_ENABLED=false` in the Blueprint (or in the dashboard for a hand-created service) and redeploy.
+
+### What an account changes
+
+Signed out, each browser keeps its anonymous **device journal** under a random 32-hex id. Signed in, the server derives an **account journal** named `account:<uid>` from the verified token; a client cannot choose another account's id. Account journals and device journals are otherwise the same document: goal, entries, and revision guard.
+
+When an account is first linked, an empty account adopts the device journal's entries and goal automatically. When both sides already have entries, **Two journals found** shows each side's entry count and daily target and offers:
+
+- **Combine journals** keeps every entry from both sides, preserves entry ids, and retains the account's existing daily target. Similar-looking rows are not removed automatically.
+- **Use account journal** keeps the account journal and leaves the device journal untouched for signed-out use.
+- **Not now** leaves the device journal active and stays signed out.
+
+Claim and combine run in one MongoDB transaction, so either both journals change or neither does. A device journal consumed by an account answers anonymous readers with 410. **Sign out** after **Use account journal** restores the preserved device journal. **Sign out** after a claim or combine starts a fresh anonymous journal, because the old device journal was consumed. Deleting a synced journal deletes its entries, not the Firebase account.
+
+There is no realtime sync. Another browser sees account changes on its next read or page load; nothing pushes while both pages sit open, and there is no cross-device cursor. Each write keeps the existing revision guard and retries against the latest document, but simultaneous edits to different fields are not merged. Account deletion, an email-verification gate, and profile editing are not part of this feature.
+
+Claim and combine need a MongoDB deployment that supports multi-document transactions: Atlas M0 qualifies as a three-node replica set, while a standalone local `mongod` does not.
+
+### Two-browser check
+
+Use a test Firebase project and a test-only Atlas database; never point these checks at production journals.
+
+1. Start the app with `AUTH_ENABLED=true` and the Firebase values set. Open two browsers, or a normal and a private window.
+2. In the first browser, stay signed out, add an entry, then create an account and finish the claim. The entry appears in the account journal.
+3. In the second browser, open the app, sign in to the same account, and confirm the entry appears after the page loads.
+4. Add an entry in the second browser, reload the first, and confirm the new entry appears on that next read; no live update arrives while both pages stay open.
+5. Sign out in the first browser after the claim and confirm it starts a fresh empty anonymous journal. Repeat with **Use account journal** and confirm the preserved device journal returns on sign out.
+6. Set `AUTH_ENABLED=false`, restart, and confirm the Sign in button is gone, `GET /api/auth/config` returns `{"enabled":false}`, and anonymous logging, editing, and deleting work exactly as before.
 
 ## AI suggestions setup
 
