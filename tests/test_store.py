@@ -408,6 +408,45 @@ class TestWipe(StoreTestCase):
         self.assertEqual(len(store.load(self.db, other)["entries"]), 1)
 
 
+class _ClaimDuringDeleteCollection:
+    """A delete whose guard races with a claim landing on the document."""
+
+    def __init__(self, inner):
+        self._inner = inner
+
+    def find_one(self, *args, **kwargs):
+        kwargs.pop("session", None)
+        return self._inner.find_one(*args, **kwargs)
+
+    def delete_one(self, flt, *args, **kwargs):
+        kwargs.pop("session", None)
+        # A concurrent claim adds the marker just before the guarded delete.
+        self._inner.update_one(
+            {"_id": flt["_id"]}, {"$set": {"claimed_by_uid": "user-1"}}
+        )
+        return self._inner.delete_one(flt, *args, **kwargs)
+
+
+class _ClaimDuringDeleteDB:
+    def __init__(self, inner):
+        self.collection = _ClaimDuringDeleteCollection(inner[store.COLLECTION])
+
+    def __getitem__(self, name):
+        return self.collection
+
+
+class TestWipeClaimRace(StoreTestCase):
+    def test_a_claim_landing_before_the_delete_raises_and_keeps_the_journal(self):
+        self.insert()  # an unclaimed journal
+        racing = _ClaimDuringDeleteDB(self.db)
+        with self.assertRaises(store.ClaimedJournal):
+            store.wipe(racing, self.journal_id)
+        # The wipe did not happen: the now-claimed journal is still present.
+        raw = self.collection.find_one({"_id": self.journal_id})
+        self.assertEqual(raw["claimed_by_uid"], "user-1")
+        self.assertEqual(raw["calorie_goal"], 2000)
+
+
 class _RecordingCollection:
     """Capture the ``session`` keyword each PyMongo call receives."""
 

@@ -24,7 +24,7 @@ sys.path.insert(0, str(REPO_ROOT))
 from app.auth.firebase import AuthIdentity, InvalidAuthToken
 from app.journal import store, sync
 from app.journal.transactions import SyncTransactions
-from pymongo.errors import PyMongoError
+from pymongo.errors import ConnectionFailure, PyMongoError
 
 try:
     import mongomock  # noqa: F401 - ensures the API test dependencies exist
@@ -524,6 +524,13 @@ class TestProductionRunner(unittest.TestCase):
         session = mock.MagicMock()
         session.with_transaction.side_effect = error
         db, _ = self._db(session)
+        with self.assertRaises(store.StoreBusy):
+            SyncTransactions().run(db, lambda sess: None)
+
+    def test_session_acquisition_failure_maps_to_store_busy(self):
+        session = mock.MagicMock()
+        db, client = self._db(session)
+        client.start_session.side_effect = ConnectionFailure("cannot reach the server")
         with self.assertRaises(store.StoreBusy):
             SyncTransactions().run(db, lambda sess: None)
 

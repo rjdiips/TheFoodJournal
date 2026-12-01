@@ -393,12 +393,19 @@ def set_goal(db, journal_id, goal, *, session=None, allow_claimed=False):
 def wipe(db, journal_id=DEFAULT_JOURNAL_ID, *, session=None,
          allow_claimed=False):
     """Delete one journal and return an empty document for the next read."""
-    # Read first so a consumed device journal cannot be deleted anonymously.
-    _find_checked(
-        db, journal_id, session=session, allow_claimed=allow_claimed
-    )
+    # Guard the delete itself, not a separate read: a claim landing between a
+    # read and an unguarded delete could otherwise be wiped anonymously. The
+    # filter matches only an unclaimed document in a single query.
+    delete_filter = {"_id": journal_id}
+    if not allow_claimed:
+        delete_filter["claimed_by_uid"] = {"$exists": False}
     try:
-        _collection(db).delete_one({"_id": journal_id}, session=session)
+        result = _collection(db).delete_one(delete_filter, session=session)
     except ServerSelectionTimeoutError as error:
         raise StoreBusy("The journal is busy; try again.") from error
+    if result.deleted_count == 0 and not allow_claimed:
+        # Either the journal never existed, or it was claimed in the interim
+        # (the guard excluded it). Re-check so a claim is surfaced as
+        # ClaimedJournal instead of reporting a wipe that did not happen.
+        _find_checked(db, journal_id, session=session, allow_claimed=False)
     return {"calorie_goal": DEFAULT_GOAL, "entries": [], "updated_at": None}

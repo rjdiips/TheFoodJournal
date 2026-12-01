@@ -30,23 +30,26 @@ class SyncTransactions:
         every read and write. Snapshot reads keep the retry's view consistent;
         majority writes make the commit durable before it is acknowledged.
         """
-        with db.client.start_session() as session:
-            try:
+        # start_session() is inside the try: failing to acquire a session is
+        # itself a connection error and must map to StoreBusy (503), not leak as
+        # an unhandled exception (500).
+        try:
+            with db.client.start_session() as session:
                 return session.with_transaction(
                     operation,
                     read_concern=ReadConcern("snapshot"),
                     write_concern=WriteConcern(w="majority"),
                 )
-            except PyMongoError as error:
-                # Exhausted transient/unknown-commit retries (or a connection
-                # failure) are retryable busy states, not a logic error. Any
-                # other failure propagates so it is not masked as a 503.
-                if (
-                    error.has_error_label("TransientTransactionError")
-                    or error.has_error_label("UnknownTransactionCommitResult")
-                    or isinstance(error, ConnectionFailure)
-                ):
-                    raise store.StoreBusy(
-                        "The journal is busy; try again."
-                    ) from error
-                raise
+        except PyMongoError as error:
+            # Exhausted transient/unknown-commit retries (or a connection
+            # failure) are retryable busy states, not a logic error. Any
+            # other failure propagates so it is not masked as a 503.
+            if (
+                error.has_error_label("TransientTransactionError")
+                or error.has_error_label("UnknownTransactionCommitResult")
+                or isinstance(error, ConnectionFailure)
+            ):
+                raise store.StoreBusy(
+                    "The journal is busy; try again."
+                ) from error
+            raise
