@@ -78,6 +78,17 @@ def _bump(db, key: str, delta: int) -> int:
     return document["used"]
 
 
+def prune(db, keep_day: str) -> int:
+    """Delete every counter belonging to a day other than ``keep_day``.
+
+    Both key shapes end in ``:<YYYY-MM-DD>``, so the suffix keeps today's
+    documents out of reach without a second date field to trust.
+    """
+    return db[COLLECTION].delete_many(
+        {"_id": {"$not": {"$regex": f":{keep_day}$"}}}
+    ).deleted_count
+
+
 def day_key(today: date | None = None) -> str:
     """The UTC day the counters belong to, as YYYY-MM-DD."""
     if today is None:

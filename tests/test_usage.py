@@ -85,3 +85,28 @@ class TestRelease(LedgerTestCase):
         lease.release_visitor()
         self.assertEqual(self.used(f"j:{self.journal_id}:2026-11-29"), 0)
         self.assertEqual(self.used("d:2026-11-29"), 0)
+
+
+class TestPrune(LedgerTestCase):
+    def seed(self, key, used=1):
+        self.db[usage.COLLECTION].insert_one({"_id": key, "used": used})
+
+    def ids(self):
+        return sorted(d["_id"] for d in self.db[usage.COLLECTION].find())
+
+    def test_prune_keeps_todays_keys_and_deletes_older_days(self):
+        self.seed("d:2026-11-30", 3)
+        self.seed(f"j:{self.journal_id}:2026-11-30", 3)
+        self.seed("d:2026-12-01", 4)
+        self.seed(f"j:{'b' * 32}:2026-12-01", 2)
+
+        self.assertEqual(usage.prune(self.db, "2026-12-01"), 2)
+        self.assertEqual(
+            self.ids(),
+            sorted(["d:2026-12-01", f"j:{'b' * 32}:2026-12-01"]),
+        )
+
+    def test_prune_on_a_clean_day_deletes_nothing(self):
+        self.seed("d:2026-12-01", 4)
+        self.assertEqual(usage.prune(self.db, "2026-12-01"), 0)
+        self.assertEqual(self.ids(), ["d:2026-12-01"])
