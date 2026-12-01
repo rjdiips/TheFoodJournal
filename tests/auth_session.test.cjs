@@ -113,10 +113,10 @@ async function makeHarness(options = {}) {
     return currentDeviceId;
   };
 
-  const storage = fakeStorage(options.record
+  const storage = options.storage || fakeStorage(options.record
     ? { np_auth_resolution_v1: JSON.stringify(options.record) }
     : {});
-  if (options.storageOff) storage.disable();
+  if (options.storageOff && typeof storage.disable === 'function') storage.disable();
 
   const firebase = options.firebase === null
     ? null
@@ -404,6 +404,76 @@ test('getToken yields a token only once authenticated', async () => {
   assert.equal(await h.session.getToken(), null); // conflict → device journal
   await h.session.resolveConflict('use_account');
   assert.equal(await h.session.getToken(), 'tok:user-1');
+});
+
+// ------------------------------------------------------- getToken hardening
+
+test('getToken throws when authenticated but Firebase yields no token', async () => {
+  const h = await makeHarness({
+    user: fakeUser('user-1'),
+    preview: preview('empty'),
+    sync: syncResult('account_selected', true),
+  });
+  await h.session.start();
+  assert.equal(h.session.snapshot().status, 'authenticated');
+  // getIdToken silently resolving null must NOT let journal-store send an
+  // anonymous CRUD write (the device journal) under a "Synced" masthead.
+  h.firebase.getIdToken = async () => null;
+  await assert.rejects(
+    () => h.session.getToken(),
+    (error) => error instanceof Error
+      && error.message === 'Account token is unavailable.'
+      && error.status == null,
+  );
+});
+
+test('getToken returns the raw token and forwards forceRefresh', async () => {
+  const h = await makeHarness({
+    user: fakeUser('user-1'),
+    preview: preview('empty'),
+    sync: syncResult('account_selected', true),
+  });
+  await h.session.start();
+  h.firebase.calls.length = 0;
+  assert.equal(await h.session.getToken(true), 'tok:user-1');
+  assert.deepEqual(h.firebase.calls, [['getIdToken', true]]);
+  h.firebase.calls.length = 0;
+  assert.equal(await h.session.getToken(), 'tok:user-1');
+  assert.deepEqual(h.firebase.calls, [['getIdToken', false]]);
+});
+
+test('getToken stays null for an anonymous session', async () => {
+  const h = await makeHarness({ user: null });
+  await h.session.start();
+  assert.equal(h.session.snapshot().status, 'anonymous');
+  assert.equal(await h.session.getToken(), null);
+});
+
+// ------------------------------------------- already_completed record ordering
+
+test('a failed already_completed account read leaves no record so a reload re-previews', async () => {
+  const storage = fakeStorage();
+  const h = await makeHarness({
+    user: fakeUser('user-1'),
+    preview: preview('already_completed'),
+    responses: { 'GET /api/journal': { __throw: true, status: 503, message: 'unavailable' } },
+    storage,
+  });
+  await h.session.start();
+  assert.equal(h.session.snapshot().status, 'unavailable');
+  assert.equal(storage.read('np_auth_resolution_v1'), undefined,
+    'no resolution record may be written before a successful account read');
+
+  // A reload with the same storage therefore re-runs the preview instead of
+  // taking the stored-record shortcut that would skip it.
+  const reload = await makeHarness({
+    user: fakeUser('user-1'),
+    preview: preview('already_completed'),
+    responses: { 'GET /api/journal': { calorie_goal: 2000, entries: [] } },
+    storage,
+  });
+  await reload.session.start();
+  assert.equal(reload.previewCalls(), 1, 'a reload re-runs the preview');
 });
 
 test('onChange publishes transitions and can unsubscribe', async () => {

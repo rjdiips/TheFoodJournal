@@ -117,13 +117,19 @@ export function createAuthSession({
     return Promise.resolve(firebase.getIdToken(forceRefresh === true));
   }
 
-  // The provider registered with journal-store. It yields a token ONLY once
-  // the account is authenticated, so a conflict, an unavailable read, or an
-  // anonymous session can never attach a token and show device data as synced.
+  // The provider registered with journal-store. Outside an authenticated
+  // session it yields no token, so a conflict, an unavailable read, or an
+  // anonymous session can never attach a header and show device data as
+  // synced. While authenticated it MUST yield a non-empty token: a null
+  // getIdToken RESULT would let sendJson treat a CRUD write as a genuine
+  // anonymous request and silently hit the device journal. Throw instead —
+  // request.js rejects before any fetch on a thrown provider.
   /** @param {boolean} [forceRefresh] */
   async function getToken(forceRefresh = false) {
     if (state.status !== 'authenticated') return null;
-    return rawToken(forceRefresh);
+    const token = await rawToken(forceRefresh);
+    if (!token) throw new Error('Account token is unavailable.');
+    return token;
   }
 
   function readRecord() {
@@ -360,10 +366,6 @@ export function createAuthSession({
   /** @param {any} pub @param {number} gen */
   async function completeFromPreview(pub, gen) {
     if (!isCurrent(gen)) return;
-    writeRecord({
-      uid: pub && pub.uid, device_journal_id: getDeviceId(),
-      resolution: 'already_completed', return_to_device_on_signout: false,
-    });
     let document;
     try {
       document = await accountRead();
@@ -371,6 +373,13 @@ export function createAuthSession({
       return unavailable(pub, gen);
     }
     if (!isCurrent(gen)) return;
+    // Persist the resolution only after a successful account read and a still-
+    // current generation, so a failed read never leaves a stored shortcut that
+    // would skip the preview on the next reload.
+    writeRecord({
+      uid: pub && pub.uid, device_journal_id: getDeviceId(),
+      resolution: 'already_completed', return_to_device_on_signout: false,
+    });
     setState({
       status: 'authenticated', user: pub, document: asDocument(document), preview: null,
       resolution: 'already_completed', returnToDeviceOnSignout: false,
