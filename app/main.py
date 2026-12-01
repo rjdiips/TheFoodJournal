@@ -16,6 +16,7 @@ from .config import (
     SettingsProvider,
 )
 from .journal import store
+from .journal.transactions import SyncTransactions
 from .logging_config import configure_logging
 from .services.transport import RETRY_DELAYS, ProviderTransport
 from .web.http import register_api_headers, register_error_handlers
@@ -31,6 +32,10 @@ async def lifespan(application):
     application.state.auth_settings = settings
     if application.state.auth_verifier is None and settings.auth_enabled:
         application.state.auth_verifier = FirebaseVerifier.from_settings(settings)
+    # Production always resolves sync inside a real transaction. Tests inject an
+    # in-memory runner; when none is injected, register the production one.
+    if application.state.sync_transactions is None:
+        application.state.sync_transactions = SyncTransactions()
     configure_logging(settings.log_to_stdout)
     client = httpx.AsyncClient(transport=application.state.http_transport)
     application.state.transport = ProviderTransport(
@@ -63,6 +68,7 @@ def create_app(
     http_transport: httpx.AsyncBaseTransport | None = None,
     retry_delays=None,
     auth_verifier=None,
+    sync_transactions=None,
 ) -> FastAPI:
     application = FastAPI(
         title="NutriParse",
@@ -82,6 +88,8 @@ def create_app(
     application.state.auth_settings = None
     # Tests inject a verifier; production builds the real one in the lifespan.
     application.state.auth_verifier = auth_verifier
+    # Tests inject an in-memory runner; the lifespan registers the real one.
+    application.state.sync_transactions = sync_transactions
     application.state.image_cache_dir = Path(image_cache_dir or IMAGE_CACHE_DIR)
     # Tests inject a stubbed transport; production uses a real one.
     application.state.http_transport = http_transport

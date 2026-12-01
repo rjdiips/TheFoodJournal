@@ -299,6 +299,19 @@ def _mutate(db, journal_id, change, *, session=None, allow_claimed=False):
     raise StoreBusy("The journal is busy; try again.")
 
 
+def mutate(db, journal_id, change, *, session=None, allow_claimed=False):
+    """Public revision-guarded read-modify-write for internal callers.
+
+    Sync resolution uses this to write the account copy and the source
+    consumption marker inside one transaction, threading the same ``session``
+    through both so they commit together. The ``change`` callable mutates the
+    freshly-read internal document; ``rev`` is checked and incremented here.
+    """
+    return _mutate(
+        db, journal_id, change, session=session, allow_claimed=allow_claimed
+    )
+
+
 def _validated_batch(entries):
     """Validate a caller's rows before anything touches the database."""
     if not isinstance(entries, list) or not entries:

@@ -88,6 +88,12 @@ class SyncPreviewResponse(BaseModel):
     return_to_device_on_signout: bool | None = None
 
 
+class SyncRequest(BaseModel):
+    """The resolution the browser chose. The server re-validates it."""
+
+    action: Literal["claim_device", "combine", "use_account"]
+
+
 # --------------------------------------------------------------- requests
 
 
@@ -149,6 +155,24 @@ class JournalDocument(BaseModel):
     calorie_goal: int
     entries: list[EntryOut] = Field(default_factory=list)
     updated_at: str | None = None
+
+
+class SyncResponse(BaseModel):
+    """The active public journal plus the resolution that occurred.
+
+    ``return_to_device_on_signout`` is true only for account selection (including
+    the harmless empty-device case); claim and combine consume the device, so it
+    is false for them.
+    """
+
+    document: JournalDocument
+    resolution: Literal[
+        "device_claimed",
+        "combined",
+        "account_selected",
+        "already_completed",
+    ]
+    return_to_device_on_signout: bool
 
 
 class ParsedItem(BaseModel):
