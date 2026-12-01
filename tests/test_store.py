@@ -57,11 +57,17 @@ class StoreTestCase(unittest.TestCase):
 
 
 class TestLoad(StoreTestCase):
-    def test_an_unknown_journal_is_created_with_defaults(self):
+    def test_an_unknown_journal_reads_as_defaults_without_writing(self):
         document = store.load(self.db, self.journal_id)
         self.assertEqual(document["calorie_goal"], store.DEFAULT_GOAL)
         self.assertEqual(document["entries"], [])
-        self.assertIsNotNone(self.collection.find_one({"_id": self.journal_id}))
+        self.assertIsNone(document["updated_at"])
+        self.assertIsNone(self.collection.find_one({"_id": self.journal_id}))
+
+    def test_repeated_reads_never_create_a_journal(self):
+        for _ in range(3):
+            store.load(self.db, self.journal_id)
+        self.assertEqual(self.collection.count_documents({}), 0)
 
     def test_a_sparse_document_gets_defaults(self):
         self.insert(calorie_goal=None)

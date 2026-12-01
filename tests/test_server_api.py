@@ -518,13 +518,18 @@ class TestJournal(ApiTestCase):
                 response = self.client.get("/api/journal", headers=headers)
                 self.assert_error(response, 400, "X-Journal-Id must be 32 lowercase hex characters.")
 
-    def test_an_unknown_well_formed_id_creates_a_fresh_journal(self):
+    def test_an_unknown_well_formed_id_reads_a_fresh_journal(self):
+        journal_id = "c" * 32
         response = self.client.get(
-            "/api/journal", headers={"X-Journal-Id": "c" * 32}
+            "/api/journal", headers={"X-Journal-Id": journal_id}
         )
         self.assertEqual(response.status_code, 200)
         body = response.json()
         self.assertEqual((body["calorie_goal"], body["entries"]), (2000, []))
+        self.assertNotIn("updated_at", body)
+        self.assertIsNone(
+            self.mongo_db[store.COLLECTION].find_one({"_id": journal_id})
+        )
 
     def test_delete_wipes_only_the_calling_journal(self):
         other = "b" * 32

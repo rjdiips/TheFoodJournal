@@ -189,21 +189,18 @@ def _find(db, journal_id):
 
 
 def load(db, journal_id=DEFAULT_JOURNAL_ID):
-    """Return the whole journal document, creating it with defaults if new.
+    """Return the whole journal document, or defaults when it does not exist.
 
-    Lazy creation keeps a first visit from 404ing. An unreadable document
-    raises instead of quietly starting over, so a corrupt store never gets
+    A read never creates a record. It used to insert an empty document on the
+    first visit, which left one behind for every visitor with no stored id (a
+    new browser, blocked storage, a crawler). The first change creates the
+    document in ``_mutate`` instead. An unreadable document still raises
+    instead of quietly starting over, so a corrupt store never gets
     overwritten by the next write.
     """
     raw = _find(db, journal_id)
     if raw is None:
-        try:
-            _collection(db).insert_one(_empty(journal_id))
-        except DuplicateKeyError:
-            pass  # Another request created it first; read theirs.
-        except ServerSelectionTimeoutError as error:
-            raise StoreBusy("The journal is busy; try again.") from error
-        raw = _find(db, journal_id)
+        return {"calorie_goal": DEFAULT_GOAL, "entries": [], "updated_at": None}
     return _public(_stored(raw))
 
 

@@ -205,7 +205,7 @@ Each browser owns one journal. On the first visit the page creates a 32-hex id w
 | `POST /api/journal/goal` | `{"calorie_goal": 2200}` | the document with the new goal |
 | `DELETE /api/journal` | — | an empty document; only the calling journal is wiped |
 
-Every request needs an `X-Journal-Id`; a missing or malformed one is refused with 400 rather than defaulting to another journal. `app/journal/store.py` holds the rules: validation, id assignment, lazy creation, and revision-guarded writes. Journal writes also check the request's `Origin` against its own `Host`, so an https reverse proxy works without deriving a port from the scheme. Rows saved by an earlier version in `localStorage` under `ct_data` migrate once on first load; two tabs loading at the same instant can produce duplicates.
+Every request needs an `X-Journal-Id`; a missing or malformed one is refused with 400 rather than defaulting to another journal. `app/journal/store.py` holds the rules: validation, id assignment, creation on the first write, and revision-guarded writes. Journal writes also check the request's `Origin` against its own `Host`, so an https reverse proxy works without deriving a port from the scheme. Rows saved by an earlier version in `localStorage` under `ct_data` migrate once on first load; two tabs loading at the same instant can produce duplicates.
 
 ## AI suggestions setup
 
@@ -286,7 +286,7 @@ Text-model requests are logged to `logs/llm.log` and image requests to `logs/ima
 
 ## Tests
 
-The journal store runs against `mongomock`, with no database server needed: validation, portions, lazy creation, legacy ids, malformed documents, goal changes, isolation, revision-race retries, and concurrent writers. The FastAPI suite covers the journal round trip, id validation and isolation, same-origin checks behind an https proxy, the OpenAPI schemas, `/api/config`, model-output rules, transport retries and concurrency caps, and the recipe-image cache. The browser config loader runs under Node's built-in runner and skips when Node is absent.
+The journal store runs against `mongomock`, with no database server needed: validation, portions, reads that create nothing, legacy ids, malformed documents, goal changes, isolation, revision-race retries, and concurrent writers. The FastAPI suite covers the journal round trip, id validation and isolation, same-origin checks behind an https proxy, the OpenAPI schemas, `/api/config`, model-output rules, transport retries and concurrency caps, and the recipe-image cache. The browser config loader runs under Node's built-in runner and skips when Node is absent.
 
 ```powershell
 python -m pip install -r requirements-dev.txt
