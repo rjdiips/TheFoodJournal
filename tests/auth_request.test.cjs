@@ -103,6 +103,58 @@ test('no Authorization header when the provider has no token', async () => {
   assert.equal(seen['X-Journal-Id'], ID_A);
 });
 
+// A thrown token provider is NOT a signed-out browser. It must reject before
+// any fetch (a tokenless authenticated read/write would silently hit the
+// device journal), while a null/empty provider must still send the anonymous
+// request. These two tests pin both halves of that rule.
+test('a thrown token provider rejects before any fetch (no anonymous fallback)', async () => {
+  const { sendJson } = await loadRequest();
+  for (const method of ['GET', 'POST']) {
+    let fetchCount = 0;
+    const fetchImpl = async () => {
+      fetchCount += 1;
+      return response({ calorie_goal: 2000, entries: [] });
+    };
+    await assert.rejects(
+      () => sendJson({
+        method, path: '/api/journal/entries', deviceId: ID_A,
+        body: method === 'POST' ? { entries: [] } : undefined,
+        getToken: async () => { throw new Error('sensitive-provider-detail'); },
+        fetchImpl,
+      }),
+      (error) => {
+        assert.ok(error instanceof Error);
+        assert.equal(error.status, undefined, 'the rejection is status-less');
+        assert.equal(error.payload, undefined, 'the rejection carries no payload');
+        assert.doesNotMatch(error.message, /sensitive-provider-detail/,
+          'no provider detail may leak into the message');
+        assert.ok(error.message.length > 0, 'a safe message is still provided');
+        return true;
+      },
+    );
+    assert.equal(fetchCount, 0, `${method} must not send an anonymous request`);
+  }
+});
+
+test('a null token provider still sends the anonymous request', async () => {
+  const { sendJson } = await loadRequest();
+  let fetchCount = 0;
+  let seen = null;
+  const fetchImpl = async (_path, options) => {
+    fetchCount += 1;
+    seen = options.headers;
+    return response({ calorie_goal: 2000, entries: [] });
+  };
+  const payload = await sendJson({
+    method: 'GET', path: '/api/journal', deviceId: ID_A,
+    getToken: async () => null, fetchImpl,
+  });
+  assert.equal(fetchCount, 1, 'a signed-out browser must still reach the server');
+  assert.equal(seen.Authorization, undefined);
+  assert.equal(seen['X-Journal-Id'], ID_A);
+  assert.equal(payload.calorie_goal, 2000);
+});
+
 test('an anonymous GET 410 rotates once and replays with the fresh device id', async () => {
   const { sendJson } = await loadRequest();
   let currentId = ID_A;

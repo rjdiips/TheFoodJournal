@@ -4,16 +4,18 @@
    and the account session uses it directly for sync preview/resolution. The
    boundary owns the three rules the rest of the app must not re-implement:
 
-   - Attach ``Authorization`` only when a token actually resolved.
+   - Attach ``Authorization`` only when a token actually resolved; a provider
+     that THROWS rejects the request before any fetch (a status-less, detail-free
+     Error), while a null/empty result stays a genuine anonymous request.
    - On 401, refresh the token exactly once; never fall back to an anonymous
      request (which would show the device journal as if it were the account).
    - On an anonymous 410 (a consumed device journal), rotate the device id via
      ``onConsumed`` and replay only a GET; a write is rejected, never replayed.
 
-   Errors keep the existing ``{ "error": "..." }`` envelope: they are an Error
-   with ``status`` and the parsed ``payload`` (so a 409 stale sync can carry a
-   fresh preview without another round trip). No token, header, or body is ever
-   logged here. */
+   HTTP errors keep the existing ``{ "error": "..." }`` envelope: an Error with
+   ``status`` and the parsed ``payload`` (so a 409 stale sync can carry a fresh
+   preview without another round trip). A thrown token provider is the one
+   status-less exception. No token, header, or body is ever logged here. */
 
 /** @typedef {{method: string, path: string, body?: unknown,
  *   deviceId?: string|(() => string),
@@ -53,14 +55,21 @@ export async function sendJson(options) {
 
   /** @param {boolean} force */
   async function resolveToken(force) {
+    /** @type {string|null|undefined} */
+    let value;
     try {
-      const value = await tokenOf(force === true);
-      return typeof value === 'string' ? value : '';
+      value = await tokenOf(force === true);
     } catch {
-      // A provider failure is not a resolved token. Never turn it into a
-      // silent anonymous fallback for an authenticated request.
-      return '';
+      // A THROWN provider is not a signed-out browser. Turning it into an
+      // empty token would send an authenticated read/write without an
+      // Authorization header, so it would silently hit the device journal
+      // while the header still says "Synced". Reject before any fetch with a
+      // status-less, detail-free error: no token value and no provider detail.
+      throw new Error('Account token is unavailable.');
     }
+    // A null/empty RESULT is a genuine anonymous session: no Authorization
+    // header, exactly as before. Only a thrown provider changes behaviour.
+    return typeof value === 'string' ? value : '';
   }
 
   /** @param {string} token */
