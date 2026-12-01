@@ -9,20 +9,32 @@
 
    Importing this module does not touch the DOM: `globalThis.document` is read
    only when mountComposeAuth is called. `loadComposeJournal` is pure and takes
-   the journal loader as an injected dependency so Node can test the order. */
+   the journal loader and document applier as injected dependencies so Node can
+   test the order. */
 
 import { accountViewModel } from '../auth/page-state.js';
 
 /**
  * Resolve the session (including any device migration it performs) before the
- * active journal read. Passing `migrate: false` is deliberate: an enabled
- * session already moved legacy browser rows before any account resolution.
+ * active journal read. An authenticated session already read (and owns) its
+ * account document during resolution, so applying that document directly avoids
+ * a redundant second GET whose failure could paint a journal error under a top
+ * bar that still says "Synced". Every other status still reads the active
+ * journal with `migrate: false` (an enabled session already moved legacy rows).
  *
- * @param {{session: any, loadJournal: (options?: any) => Promise<any>}} deps
+ * @param {{session: any, loadJournal: (options?: any) => Promise<any>,
+ *   applyDocument?: (document: any) => any}} deps
  * @returns {Promise<any>}
  */
-export async function loadComposeJournal({ session, loadJournal }) {
-  await session.start();
+export async function loadComposeJournal({ session, loadJournal, applyDocument }) {
+  await session.start(); // strictly before any journal load or document apply
+  const snap = typeof session.snapshot === 'function' ? session.snapshot() : null;
+  if (snap && snap.status === 'authenticated' && snap.document) {
+    // Same path used on every later authenticated snapshot (onDocument ->
+    // applyJournalDocument); no second server read can fail here.
+    if (typeof applyDocument === 'function') return applyDocument(snap.document);
+    return snap.document;
+  }
   return loadJournal({ migrate: false });
 }
 

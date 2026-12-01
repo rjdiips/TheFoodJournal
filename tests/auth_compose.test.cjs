@@ -216,6 +216,53 @@ test('loadComposeJournal waits for a slow session start', async () => {
   assert.deepEqual(order, ['start', 'loadJournal']);
 });
 
+test('loadComposeJournal applies an authenticated snapshot document without a second read', async () => {
+  const { loadComposeJournal } = await loadComposeAuth();
+  const account = { calorie_goal: 2100, entries: [{ id: 'e1' }] };
+  const session = fakeSession(snapshot('authenticated', { document: account }));
+  const order = [];
+  const applied = [];
+  const loadJournal = async () => {
+    order.push('loadJournal');
+    return { calorie_goal: 9999, entries: [] }; // a stale/second GET's result
+  };
+  const applyDocument = (doc) => {
+    order.push('applyDocument');
+    applied.push(doc);
+    return doc;
+  };
+  const originalStart = session.start;
+  session.start = async (...args) => { order.push('start'); return originalStart(...args); };
+
+  const result = await loadComposeJournal({ session, loadJournal, applyDocument });
+
+  assert.deepEqual(order, ['start', 'applyDocument'],
+    'start resolves first and no second GET is issued for an authenticated document');
+  assert.deepEqual(applied, [account], 'the snapshot document is what the page shows');
+  assert.equal(result, account);
+});
+
+test('loadComposeJournal still loads when an authenticated snapshot has no document', async () => {
+  const { loadComposeJournal } = await loadComposeAuth();
+  const session = fakeSession(snapshot('authenticated', { document: null }));
+  const document = { calorie_goal: 2000, entries: [] };
+  const order = [];
+  const loadJournal = async (options) => {
+    order.push('loadJournal');
+    assert.deepEqual(options, { migrate: false });
+    return document;
+  };
+  const originalStart = session.start;
+  session.start = async (...args) => { order.push('start'); return originalStart(...args); };
+  const applyDocument = () => { throw new Error('no document to apply'); };
+
+  const result = await loadComposeJournal({ session, loadJournal, applyDocument });
+
+  assert.deepEqual(order, ['start', 'loadJournal'],
+    'an authenticated snapshot with no document still loads the active journal');
+  assert.equal(result, document);
+});
+
 test('boot keeps sample and view query handling', () => {
   const source = fs.readFileSync(BOOT, 'utf8');
   assert.match(source, /params\.get\('sample'\) === 'cook'/);

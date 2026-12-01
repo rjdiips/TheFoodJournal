@@ -154,7 +154,9 @@ async function boot() {
   });
 
   const session = await startAuth();
-  const loaded = await loadComposeJournal({ session, loadJournal });
+  const loaded = await loadComposeJournal({
+    session, loadJournal, applyDocument: applyJournalDocument,
+  });
   // An enabled session's migrateDevice hook has already moved legacy rows. A
   // disabled session has no Firebase lifecycle, so Compose performs the same
   // one-shot migration here; neither path runs it twice.
