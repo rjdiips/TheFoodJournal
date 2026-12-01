@@ -46,9 +46,17 @@ export const SDK_BASE = 'https://www.gstatic.com/firebasejs/13.4.0/';
  *   sendPasswordResetEmail(auth: FirebaseAuth, email: string): Promise<void>,
  *   signOut(auth: FirebaseAuth): Promise<void>,
  * }} FirebaseSdk */
-/** @typedef {{loadSdk?: () => Promise<FirebaseSdk>}} FirebaseClientOptions */
+/** @typedef {{loadSdk?: () => Promise<FirebaseSdk>, startupTimeoutMs?: number}} FirebaseClientOptions */
+/** @typedef {{user: FirebaseUser|null, timedOut: boolean}} StartupResult */
 
 const REQUIRED_CONFIG = ['apiKey', 'authDomain', 'projectId', 'appId'];
+
+/**
+ * Anonymous boot must not wait forever on a stalled CDN or auth state. Ten
+ * seconds is long enough for a slow first load and short enough that a broken
+ * provider cannot hold the journal read indefinitely.
+ */
+export const STARTUP_TIMEOUT_MS = 10_000;
 
 /**
  * Load only the two modular entry points this adapter uses, both from the
@@ -108,11 +116,13 @@ function isMissingAccount(error) {
  * @param {FirebasePublicConfig} config
  * @param {FirebaseClientOptions} [options]
  */
-export function createFirebaseClient(config, { loadSdk } = {}) {
+export function createFirebaseClient(config, { loadSdk, startupTimeoutMs = STARTUP_TIMEOUT_MS } = {}) {
   const load = loadSdk || loadPinnedSdk;
 
   /** @type {Promise<{sdk: FirebaseSdk, auth: FirebaseAuth}>|null} */
   let sdkPromise = null;
+  /** @type {{sdk: FirebaseSdk, auth: FirebaseAuth}|null} */
+  let sdkResolved = null;
   /** @type {Promise<FirebaseUser|null>|null} */
   let readyPromise = null;
   /** @type {FirebaseAuth|null} */
@@ -122,20 +132,29 @@ export function createFirebaseClient(config, { loadSdk } = {}) {
   /** @type {Set<(user: FirebaseUser|null) => void>} */
   const listeners = new Set();
 
-  /** Initialize the SDK once; a failed attempt may be retried later. */
+  /** Initialize the SDK once; a failed or timed-out attempt may be retried. */
   function ensureSdk() {
+    if (sdkResolved) return Promise.resolve(sdkResolved);
     if (!sdkPromise) {
-      sdkPromise = (async () => {
+      /** @type {Promise<{sdk: FirebaseSdk, auth: FirebaseAuth}>|null} */
+      let guarded = null;
+      guarded = (async () => {
         assertConfig(config);
         const sdk = await load();
         const app = sdk.initializeApp(config);
         const authInstance = sdk.getAuth(app);
         await sdk.setPersistence(authInstance, sdk.browserLocalPersistence);
         return { sdk, auth: authInstance };
-      })().catch((error) => {
-        sdkPromise = null;
+      })().then((resolved) => {
+        sdkResolved = resolved;
+        return resolved;
+      }).catch((error) => {
+        // Only the attempt that still owns the slot may clear it, so a late
+        // rejection cannot discard a newer retry.
+        if (sdkPromise === guarded) sdkPromise = null;
         throw toAuthError(error, 'auth/sdk-unavailable');
       });
+      sdkPromise = guarded;
     }
     return sdkPromise;
   }
@@ -144,49 +163,116 @@ export function createFirebaseClient(config, { loadSdk } = {}) {
    * Resolve after Firebase processed any redirect result and delivered its
    * first auth state. Local persistence is set before either happens.
    *
+   * The whole startup wait is bounded. A stall resolves as signed out (never
+   * rejects the anonymous boot), drops any listener, and clears the memo so a
+   * later ``ready`` can retry.
+   *
    * @returns {Promise<FirebaseUser|null>}
    */
   function ready() {
     if (!readyPromise) {
-      readyPromise = (async () => {
+      /** @type {Promise<FirebaseUser|null>|null} */
+      let attempt = null;
+      attempt = start().then((result) => {
+        if (result.timedOut && readyPromise === attempt) {
+          readyPromise = null;
+        }
+        return result.user;
+      }, (error) => {
+        if (readyPromise === attempt) readyPromise = null;
+        throw error;
+      });
+      readyPromise = attempt;
+    }
+    return readyPromise;
+  }
+
+  /** @returns {Promise<StartupResult>} */
+  function start() {
+    return new Promise((resolve, reject) => {
+      let startupDone = false;
+      let accepting = true;
+      let first = true;
+      /** @type {(() => void)|null} */
+      let stopListening = null;
+
+      const timer = setTimeout(() => {
+        // Give up waiting: remain anonymous, stop a listener that may still
+        // fire, and allow a later ready() to try again.
+        accepting = false;
+        if (!sdkResolved) sdkPromise = null;
+        if (stopListening) {
+          stopListening();
+          stopListening = null;
+        }
+        settle(null, true);
+      }, startupTimeoutMs);
+
+      /** @param {FirebaseUser|null} user @param {boolean} timedOut */
+      function settle(user, timedOut) {
+        if (startupDone) return;
+        startupDone = true;
+        clearTimeout(timer);
+        resolve({ user, timedOut });
+      }
+
+      /** @param {unknown} error */
+      function fail(error) {
+        if (startupDone) return;
+        startupDone = true;
+        clearTimeout(timer);
+        reject(error);
+      }
+
+      /** Drop the auth-state listener after a failure or timeout. */
+      function stop() {
+        accepting = false;
+        if (stopListening) {
+          stopListening();
+          stopListening = null;
+        }
+      }
+
+      (async () => {
         const resolved = await ensureSdk();
+        if (startupDone) return;
         auth = resolved.auth;
 
         // Complete a redirect sign-in before the first state is reported.
         await resolved.sdk.getRedirectResult(auth);
+        if (startupDone) return;
 
-        return new Promise((resolve, reject) => {
-          let first = true;
-          resolved.sdk.onAuthStateChanged(
-            /** @type {FirebaseAuth} */ (auth),
-            (user) => {
-              currentUser = user;
-              if (first) {
-                first = false;
-                resolve(user);
+        stopListening = resolved.sdk.onAuthStateChanged(
+          /** @type {FirebaseAuth} */ (auth),
+          (user) => {
+            if (!accepting) return;
+            currentUser = user;
+            if (first) {
+              first = false;
+              settle(user, false);
+            }
+            for (const listener of listeners) {
+              try {
+                listener(user);
+              } catch {
+                // One page listener must not break auth delivery for others.
               }
-              for (const listener of listeners) {
-                try {
-                  listener(user);
-                } catch {
-                  // One page listener must not break auth delivery for others.
-                }
-              }
-            },
-            (error) => {
-              if (first) {
-                first = false;
-                reject(toAuthError(error));
-              }
-            },
-          );
-        });
+            }
+          },
+          (error) => {
+            if (startupDone) return;
+            const mapped = toAuthError(error);
+            stop();
+            fail(mapped);
+          },
+        );
       })().catch((error) => {
-        readyPromise = null;
-        throw error;
+        if (startupDone) return;
+        const mapped = toAuthError(error);
+        stop();
+        fail(mapped);
       });
-    }
-    return readyPromise;
+    });
   }
 
   /**

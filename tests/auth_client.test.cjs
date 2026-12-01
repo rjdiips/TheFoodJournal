@@ -72,6 +72,8 @@ function makeFakeSdk(options = {}) {
     signInCalls,
     emailSignInCalls,
     createCalls,
+    stallAuthState: Boolean(options.stallAuthState),
+    stallRedirect: Boolean(options.stallRedirect),
     get unsubscribeCount() {
       return unsubscribeCount;
     },
@@ -94,20 +96,24 @@ function makeFakeSdk(options = {}) {
     browserLocalPersistence: { name: 'local' },
     async getRedirectResult() {
       calls.push('getRedirectResult');
+      if (sdk.stallRedirect) return new Promise(() => {});
       if (options.redirectResultError) throw options.redirectResultError;
       return options.redirectResult === undefined ? null : options.redirectResult;
     },
     onAuthStateChanged(_auth, next, error) {
       calls.push('onAuthStateChanged');
       notify = next;
-      queueMicrotask(() => {
-        if (options.authStateError) {
-          if (error) error(options.authStateError);
-          return;
-        }
-        next(auth.currentUser);
-        if (options.afterFirstState) options.afterFirstState(setUser);
-      });
+      if (!sdk.stallAuthState) {
+        queueMicrotask(() => {
+          if (!notify) return;
+          if (options.authStateError) {
+            if (error) error(options.authStateError);
+            return;
+          }
+          next(auth.currentUser);
+          if (options.afterFirstState) options.afterFirstState(setUser);
+        });
+      }
       return () => {
         calls.push('unsubscribe');
         unsubscribeCount += 1;
@@ -160,6 +166,7 @@ function makeFakeSdk(options = {}) {
 function clientWith(sdk, options = {}) {
   return loadAdapter().then(({ createFirebaseClient }) => createFirebaseClient(publicConfig, {
     loadSdk: options.loadSdk || (async () => sdk),
+    startupTimeoutMs: options.startupTimeoutMs,
   }));
 }
 
@@ -193,6 +200,84 @@ test('redirect completion is processed during startup even when it returns null'
   await client.ready();
 
   assert.ok(sdk.calls.indexOf('getRedirectResult') < sdk.calls.indexOf('onAuthStateChanged'));
+});
+
+test('a redirect failure keeps safe mapped copy and can be retried', async () => {
+  const raw = Object.assign(
+    new Error('Firebase: Error (auth/network-request-failed): project example-project'),
+    { code: 'auth/network-request-failed' },
+  );
+  const sdk = makeFakeSdk({ redirectResultError: raw });
+  const client = await clientWith(sdk);
+
+  await assert.rejects(
+    () => client.ready(),
+    (error) => {
+      assert.equal(error.name, 'AuthError');
+      assert.equal(error.code, 'auth/network-request-failed');
+      assert.equal(error.message, 'Could not reach sign-in. Check your connection and try again.');
+      assert.doesNotMatch(error.message, /example-project|Firebase:/);
+      assert.equal(error.retryable, true);
+      return true;
+    },
+  );
+
+  // The rejection clears the memo, so the next ready() asks the SDK again.
+  await assert.rejects(() => client.ready());
+  assert.equal(sdk.calls.filter((name) => name === 'getRedirectResult').length, 2);
+});
+
+test('the default startup wait is ten seconds', async () => {
+  const { STARTUP_TIMEOUT_MS } = await loadAdapter();
+  assert.equal(STARTUP_TIMEOUT_MS, 10000);
+});
+
+test('a stalled first auth state resolves signed out and can retry', async () => {
+  const user = fakeUser('user-1');
+  const sdk = makeFakeSdk({ user, stallAuthState: true });
+  const client = await clientWith(sdk, { startupTimeoutMs: 25 });
+
+  assert.equal(await client.ready(), null);
+  assert.equal(sdk.unsubscribeCount, 1);
+
+  sdk.stallAuthState = false;
+  assert.equal(await client.ready(), user);
+  assert.equal(sdk.calls.filter((name) => name === 'onAuthStateChanged').length, 2);
+  // The resolved SDK is reused rather than re-initialized on retry.
+  assert.equal(sdk.calls.filter((name) => name === 'initializeApp').length, 1);
+});
+
+test('a hung SDK load resolves signed out and a later ready retries the import', async () => {
+  const user = fakeUser('user-1');
+  const sdk = makeFakeSdk({ user });
+  let attempts = 0;
+  const { createFirebaseClient } = await loadAdapter();
+  const client = createFirebaseClient(publicConfig, {
+    startupTimeoutMs: 25,
+    loadSdk: () => {
+      attempts += 1;
+      return attempts === 1 ? new Promise(() => {}) : Promise.resolve(sdk);
+    },
+  });
+
+  assert.equal(await client.ready(), null);
+  assert.equal(attempts, 1);
+
+  assert.equal(await client.ready(), user);
+  assert.equal(attempts, 2);
+});
+
+test('a stalled redirect result resolves signed out without a listener', async () => {
+  const user = fakeUser('user-1');
+  const sdk = makeFakeSdk({ user, stallRedirect: true });
+  const client = await clientWith(sdk, { startupTimeoutMs: 25 });
+
+  assert.equal(await client.ready(), null);
+  assert.equal(sdk.calls.filter((name) => name === 'onAuthStateChanged').length, 0);
+
+  sdk.stallRedirect = false;
+  assert.equal(await client.ready(), user);
+  assert.equal(sdk.calls.filter((name) => name === 'initializeApp').length, 1);
 });
 
 test('onUserChanged reports later auth states until unsubscribed', async () => {
