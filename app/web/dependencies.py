@@ -5,6 +5,7 @@ import json
 import re
 import time
 import uuid
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Awaitable, Callable
 from urllib.parse import urlsplit
@@ -143,6 +144,36 @@ def require_auth_identity(request: Request) -> AuthIdentity:
     return identity
 
 
+@dataclass(frozen=True, slots=True)
+class JournalAccess:
+    """The journal a request resolved to and the identity, if any, behind it."""
+
+    journal_id: str
+    identity: AuthIdentity | None = None
+
+
+def journal_access(request: Request) -> JournalAccess:
+    """Resolve the active journal: demo, verified account, or anonymous device.
+
+    Order matters. The demo override wins so a seeded demo ignores Bearer
+    identity entirely and stays on its fixed journal. A verified identity then
+    selects its server-derived ``account:<uid>`` journal; the client can never
+    name that id through a header, query, or body. With no token, the existing
+    validated ``X-Journal-Id`` path is unchanged.
+
+    A present Authorization header is resolved by ``request_auth_identity``
+    before any fallback, so an invalid token is 401 and an outage is 503: this
+    request can never quietly fall back to the anonymous journal.
+    """
+    override = getattr(request.app.state, "journal_id_override", None)
+    if override:
+        return JournalAccess(journal_id=override)
+    identity = request_auth_identity(request)
+    if identity is not None:
+        return JournalAccess(journal_id=identity.journal_id, identity=identity)
+    return JournalAccess(journal_id=journal_id(request))
+
+
 def current_settings(request: Request) -> Settings:
     """Return settings, reloading .env first when the file changed."""
     try:
@@ -234,6 +265,10 @@ async def cancel_on_disconnect(request: Request, operation: Callable[[], Awaitab
 def write_journal(request, operation, missing_is_404=False):
     try:
         document = operation()
+    except store.ClaimedJournal as error:
+        # A consumed device journal is gone for anonymous use (410), not a
+        # generic bad request. Map it explicitly before StoreError below.
+        raise HTTPException(410, str(error)) from error
     except store.StoreBusy as error:
         raise HTTPException(503, str(error)) from error
     except store.EntryNotFound as error:

@@ -54,6 +54,23 @@ class StoreBusy(StoreError):
     """Another writer kept winning the revision race."""
 
 
+class ClaimedJournal(StoreError):
+    """A consumed device journal was read or written anonymously.
+
+    Once a device journal is claimed by an account it must not be usable by the
+    old bearer ``X-Journal-Id`` again; the route maps this to HTTP 410 so the
+    browser can rotate to a fresh device id.
+    """
+
+
+# Internal consumption metadata lives on a device journal after claim/combine.
+# It is never part of the public ``JournalDocument`` response.
+_CLAIM_FIELDS = ("claimed_by_uid", "claimed_at")
+_CLAIMED_MESSAGE = (
+    "This journal was moved to an account. Reload to start a fresh journal."
+)
+
+
 def create_client(uri):
     """Return the one pooled client the process shares."""
     return MongoClient(uri, **CLIENT_OPTIONS)
@@ -161,13 +178,19 @@ def _stored(raw):
         or not 1 <= goal <= MAX_GOAL
     ):
         goal = DEFAULT_GOAL
-    return {
+    stored = {
         "_id": raw["_id"],
         "calorie_goal": int(round(goal)),
         "rev": raw.get("rev") or 0,
         "updated_at": raw.get("updated_at"),
         "entries": entries,
     }
+    # Revision-guarded writes replace the whole document, so internal claim
+    # metadata must be carried through or a later write would silently drop it.
+    for field in _CLAIM_FIELDS:
+        if field in raw:
+            stored[field] = raw[field]
+    return stored
 
 
 def _public(document):
@@ -181,14 +204,46 @@ def _public(document):
     }
 
 
-def _find(db, journal_id):
+def public(document):
+    """The public projection of an internal stored document."""
+    return _public(document)
+
+
+def _find(db, journal_id, *, session=None):
+    """One raw read; every caller threads its session for later transactions."""
     try:
-        return _collection(db).find_one({"_id": journal_id})
+        return _collection(db).find_one({"_id": journal_id}, session=session)
     except ServerSelectionTimeoutError as error:
         raise StoreBusy("The journal is busy; try again.") from error
 
 
-def load(db, journal_id=DEFAULT_JOURNAL_ID):
+def _find_checked(db, journal_id, *, session=None, allow_claimed=False):
+    """Find one raw document, refusing a consumed device journal by default.
+
+    Internal sync passes ``allow_claimed=True`` to inspect or adopt a source
+    that was already consumed; every normal request uses the default guard.
+    """
+    raw = _find(db, journal_id, session=session)
+    if raw is not None and raw.get("claimed_by_uid") and not allow_claimed:
+        raise ClaimedJournal(_CLAIMED_MESSAGE)
+    return raw
+
+
+def find_stored(db, journal_id, *, session=None, allow_claimed=False):
+    """Return the normalised internal document, or None when it is absent.
+
+    The internal shape (including optional claim metadata) is for server-side
+    use; use :func:`public` to shape a journal document for an API response.
+    """
+    raw = _find_checked(
+        db, journal_id, session=session, allow_claimed=allow_claimed
+    )
+    if raw is None:
+        return None
+    return _stored(raw)
+
+
+def load(db, journal_id=DEFAULT_JOURNAL_ID, *, session=None, allow_claimed=False):
     """Return the whole journal document, or defaults when it does not exist.
 
     A read never creates a record. It used to insert an empty document on the
@@ -198,25 +253,29 @@ def load(db, journal_id=DEFAULT_JOURNAL_ID):
     instead of quietly starting over, so a corrupt store never gets
     overwritten by the next write.
     """
-    raw = _find(db, journal_id)
-    if raw is None:
+    document = find_stored(
+        db, journal_id, session=session, allow_claimed=allow_claimed
+    )
+    if document is None:
         return {"calorie_goal": DEFAULT_GOAL, "entries": [], "updated_at": None}
-    return _public(_stored(raw))
+    return public(document)
 
 
-def _mutate(db, journal_id, change):
+def _mutate(db, journal_id, change, *, session=None, allow_claimed=False):
     """Apply one change under the document's revision counter."""
     collection = _collection(db)
     for _ in range(WRITE_ATTEMPTS):
-        raw = _find(db, journal_id)
+        raw = _find_checked(
+            db, journal_id, session=session, allow_claimed=allow_claimed
+        )
         if raw is None:
             document = _empty(journal_id)
             change(document)
             document["rev"] = 1
             document["updated_at"] = datetime.now(timezone.utc)
             try:
-                collection.insert_one(document)
-                return _public(document)
+                collection.insert_one(document, session=session)
+                return public(document)
             except DuplicateKeyError:
                 continue  # Another writer got there first; try again.
             except ServerSelectionTimeoutError as error:
@@ -229,12 +288,14 @@ def _mutate(db, journal_id, change):
         document["updated_at"] = datetime.now(timezone.utc)
         try:
             result = collection.replace_one(
-                {"_id": journal_id, "rev": raw.get("rev")}, document
+                {"_id": journal_id, "rev": raw.get("rev")},
+                document,
+                session=session,
             )
         except ServerSelectionTimeoutError as error:
             raise StoreBusy("The journal is busy; try again.") from error
         if result.matched_count:
-            return _public(document)
+            return public(document)
     raise StoreBusy("The journal is busy; try again.")
 
 
@@ -247,17 +308,20 @@ def _validated_batch(entries):
     return [normalize_entry(entry) for entry in entries]
 
 
-def add_entries(db, journal_id, entries):
+def add_entries(db, journal_id, entries, *, session=None, allow_claimed=False):
     """Append validated entries and return the whole updated document."""
     validated = _validated_batch(entries)
 
     def change(document):
         document["entries"] = document["entries"] + validated
 
-    return _mutate(db, journal_id, change)
+    return _mutate(
+        db, journal_id, change, session=session, allow_claimed=allow_claimed
+    )
 
 
-def update_entry(db, journal_id, entry_id, entries):
+def update_entry(db, journal_id, entry_id, entries, *, session=None,
+                 allow_claimed=False):
     """Replace one entry with the given rows and return the whole document.
 
     The first new row keeps the original id, so a caller can treat this as an
@@ -278,10 +342,13 @@ def update_entry(db, journal_id, entry_id, entries):
             validated[0]["id"] = existing_id
         document["entries"][index:index + 1] = validated
 
-    return _mutate(db, journal_id, change)
+    return _mutate(
+        db, journal_id, change, session=session, allow_claimed=allow_claimed
+    )
 
 
-def delete_entry(db, journal_id, entry_id):
+def delete_entry(db, journal_id, entry_id, *, session=None,
+                 allow_claimed=False):
     """Remove one entry by id and return the whole updated document."""
     wanted = str(entry_id)
 
@@ -293,23 +360,32 @@ def delete_entry(db, journal_id, entry_id):
             raise EntryNotFound("That entry is no longer in the journal.")
         document["entries"] = remaining
 
-    return _mutate(db, journal_id, change)
+    return _mutate(
+        db, journal_id, change, session=session, allow_claimed=allow_claimed
+    )
 
 
-def set_goal(db, journal_id, goal):
+def set_goal(db, journal_id, goal, *, session=None, allow_claimed=False):
     """Set the daily calorie goal and return the whole updated document."""
     value = _clean_goal(goal)
 
     def change(document):
         document["calorie_goal"] = value
 
-    return _mutate(db, journal_id, change)
+    return _mutate(
+        db, journal_id, change, session=session, allow_claimed=allow_claimed
+    )
 
 
-def wipe(db, journal_id=DEFAULT_JOURNAL_ID):
+def wipe(db, journal_id=DEFAULT_JOURNAL_ID, *, session=None,
+         allow_claimed=False):
     """Delete one journal and return an empty document for the next read."""
+    # Read first so a consumed device journal cannot be deleted anonymously.
+    _find_checked(
+        db, journal_id, session=session, allow_claimed=allow_claimed
+    )
     try:
-        _collection(db).delete_one({"_id": journal_id})
+        _collection(db).delete_one({"_id": journal_id}, session=session)
     except ServerSelectionTimeoutError as error:
         raise StoreBusy("The journal is busy; try again.") from error
     return {"calorie_goal": DEFAULT_GOAL, "entries": [], "updated_at": None}
