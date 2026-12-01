@@ -28,19 +28,27 @@ function applyDoc(doc) {
   return journal;
 }
 
-export async function loadJournal() {
-  try {
-    applyDoc(await read());
-    journalError = '';
-  } catch (error) {
-    journalLoaded = false;
-    journalError = error.message || 'The journal is unavailable.';
-    return;
+/* Entries saved before the server owned the store live in localStorage. Carry
+   them up exactly once. The account session calls this through its
+   `migrateDevice` hook before a sync resolution; page boot calls it directly
+   only when auth is disabled and no session will do it. `doc` is the
+   already-read journal when the caller has one, so a second GET is unnecessary. */
+export async function migrateLegacyJournal(doc) {
+  if (migrated) return null;
+  let current = doc;
+  if (!current) {
+    try {
+      current = applyDoc(await read());
+      journalError = '';
+    } catch (error) {
+      journalLoaded = false;
+      journalError = error.message || 'The journal is unavailable.';
+      return null;
+    }
   }
-  if (migrated) return;
   migrated = true;
   try {
-    const claim = await claimBrowserEntries(journal);
+    const claim = await claimBrowserEntries(current);
     if (claim.document) applyDoc(claim.document);
     if (claim.moved) {
       announce(`Moved ${claim.moved} ${claim.moved === 1 ? 'entry' : 'entries'} from this browser to the server.`);
@@ -49,9 +57,32 @@ export async function loadJournal() {
       announce(`${claim.skipped} ${claim.skipped === 1 ? 'entry' : 'entries'} saved by the earlier version `
         + 'of this page could not be read, so they were left in this browser.');
     }
+    return claim;
   } catch (error) {
     announce(`Entries saved in this browser could not be moved to the server: ${error.message}`);
+    return null;
   }
+}
+
+/* Apply an account document the session already read. No second GET. */
+export function applyJournalDocument(doc) {
+  return applyDoc(doc);
+}
+
+/* `migrate` defaults to true so every existing caller keeps the old
+   read-then-migrate behaviour. The account-aware boot passes false because the
+   session's migrateDevice hook already moved the legacy rows. */
+export async function loadJournal({ migrate = true } = {}) {
+  try {
+    applyDoc(await read());
+    journalError = '';
+  } catch (error) {
+    journalLoaded = false;
+    journalError = error.message || 'The journal is unavailable.';
+    return null;
+  }
+  if (migrate) await migrateLegacyJournal(journal);
+  return journal;
 }
 
 el.save.addEventListener('click', async () => {
