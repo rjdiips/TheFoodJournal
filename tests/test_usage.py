@@ -110,3 +110,57 @@ class TestPrune(LedgerTestCase):
         self.seed("d:2026-12-01", 4)
         self.assertEqual(usage.prune(self.db, "2026-12-01"), 0)
         self.assertEqual(self.ids(), ["d:2026-12-01"])
+
+
+class TestPruneOnRollover(LedgerTestCase):
+    def seed(self, key, used=1):
+        self.db[usage.COLLECTION].insert_one({"_id": key, "used": used})
+
+    def ids(self):
+        return sorted(d["_id"] for d in self.db[usage.COLLECTION].find())
+
+    def test_the_first_reserve_of_a_new_day_prunes_older_days(self):
+        self.seed("d:2026-11-30", 3)
+        self.seed(f"j:{self.journal_id}:2026-11-30", 3)
+
+        self.reserve(today=date(2026, 12, 1))
+
+        self.assertEqual(
+            self.ids(),
+            sorted(["d:2026-12-01", f"j:{self.journal_id}:2026-12-01"]),
+        )
+
+    def test_later_reserves_the_same_day_do_not_prune(self):
+        self.reserve(today=date(2026, 12, 1))
+        self.seed("d:2026-11-30", 3)
+
+        self.reserve(today=date(2026, 12, 1))
+
+        self.assertIsNotNone(
+            self.db[usage.COLLECTION].find_one({"_id": "d:2026-11-30"})
+        )
+
+    def test_a_failing_prune_still_grants_the_try(self):
+        class FailingDelete:
+            def __init__(self, inner):
+                self._inner = inner
+
+            def __getattr__(self, name):
+                return getattr(self._inner, name)
+
+            def delete_many(self, *args, **kwargs):
+                raise RuntimeError("atlas is down")
+
+        class FailingDb:
+            def __init__(self, db):
+                self._db = db
+
+            def __getitem__(self, name):
+                return FailingDelete(self._db[name])
+
+        lease = usage.reserve(
+            FailingDb(self.db), self.journal_id, 3, 45, today=date(2026, 12, 1)
+        )
+
+        self.assertEqual(lease.left, 2)
+        self.assertEqual(self.used("d:2026-12-01"), 1)

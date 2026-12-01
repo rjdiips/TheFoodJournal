@@ -21,6 +21,8 @@ from datetime import date, datetime, timezone
 
 from pymongo import ReturnDocument
 
+from ..logging_config import LOGGER
+
 COLLECTION = "ai_usage"
 
 
@@ -89,6 +91,24 @@ def prune(db, keep_day: str) -> int:
     ).deleted_count
 
 
+def _prune_quietly(db, keep_day: str) -> None:
+    """Delete other days' counters; a failure is logged, never raised.
+
+    The day counter is already charged when this runs, so letting an Atlas
+    hiccup escape would charge a visitor for an answer they never received.
+    """
+    try:
+        deleted = prune(db, keep_day)
+    except Exception as error:  # cleanup must not fail a granted try
+        LOGGER.warning(
+            "event=ai_usage_prune_failed day=%s error=%s",
+            keep_day,
+            type(error).__name__,
+        )
+        return
+    LOGGER.info("event=ai_usage_pruned day=%s deleted=%d", keep_day, deleted)
+
+
 def day_key(today: date | None = None) -> str:
     """The UTC day the counters belong to, as YYYY-MM-DD."""
     if today is None:
@@ -111,7 +131,12 @@ def reserve(
 
     # The day cap comes first: it bounds the whole deployment, and refunding it
     # here keeps a refused visitor from consuming someone else's share.
-    if _bump(db, day_document, 1) > daily_cap:
+    # A returned 1 means the day document was just created: this is the first
+    # call of the UTC day, so every earlier day can go.
+    used_today = _bump(db, day_document, 1)
+    if used_today == 1:
+        _prune_quietly(db, day)
+    if used_today > daily_cap:
         _bump(db, day_document, -1)
         raise Exhausted("day")
 
