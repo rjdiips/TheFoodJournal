@@ -35,6 +35,22 @@ class RuntimeConfigResponse(BaseModel):
     free_tries: int
 
 
+class AuthConfigResponse(BaseModel):
+    """Public Firebase browser config, or just the disabled flag.
+
+    Only the four public identifiers the browser SDK needs are exposed. The
+    server-only admin credential is never part of this response.
+    """
+
+    model_config = ConfigDict(populate_by_name=True)
+
+    enabled: bool
+    api_key: str | None = Field(default=None, alias="apiKey")
+    auth_domain: str | None = Field(default=None, alias="authDomain")
+    project_id: str | None = Field(default=None, alias="projectId")
+    app_id: str | None = Field(default=None, alias="appId")
+
+
 # --------------------------------------------------------------- requests
 
 

@@ -21,6 +21,7 @@ from pydantic import (
     Field,
     ValidationError,
     field_validator,
+    model_validator,
 )
 from pydantic_settings import (
     BaseSettings,
@@ -118,6 +119,9 @@ class Settings(BaseSettings):
         case_sensitive=False,
         extra="ignore",
         populate_by_name=True,
+        # Validation errors can carry the parsed input; FIREBASE_ADMIN_
+        # CREDENTIALS_JSON makes that a secret. Report field names only.
+        hide_input_in_errors=True,
     )
 
     llm_provider: Literal["openrouter", "local"] = "openrouter"
@@ -148,6 +152,16 @@ class Settings(BaseSettings):
     local_image_width: int = Field(default=DEFAULT_IMAGE_WIDTH, ge=64, le=2048)
     local_image_height: int = Field(default=DEFAULT_IMAGE_HEIGHT, ge=64, le=2048)
     local_image_steps: int = Field(default=DEFAULT_IMAGE_STEPS, ge=1, le=100)
+
+    # Optional accounts. Disabled by default so anonymous use is unchanged.
+    # When enabled, the five Firebase values are required together. Auth
+    # settings are lifespan-scoped: changing them requires a restart.
+    auth_enabled: bool = False
+    firebase_api_key: str = ""
+    firebase_auth_domain: str = ""
+    firebase_project_id: str = ""
+    firebase_app_id: str = ""
+    firebase_admin_credentials_json: str = ""
 
     # Required by the server, but empty here so tests can inject a database.
     mongodb_uri: str = ""
@@ -286,6 +300,54 @@ class Settings(BaseSettings):
         if value is None or (isinstance(value, str) and not value.strip()):
             return False
         return value
+
+    @field_validator("auth_enabled", mode="before")
+    @classmethod
+    def _auth_enabled(cls, value):
+        # Auth is opt-in: an absent or blank value stays off.
+        if value is None or (isinstance(value, str) and not value.strip()):
+            return False
+        return value
+
+    @field_validator(
+        "firebase_api_key",
+        "firebase_auth_domain",
+        "firebase_project_id",
+        "firebase_app_id",
+        "firebase_admin_credentials_json",
+        mode="before",
+    )
+    @classmethod
+    def _firebase_text(cls, value):
+        return str(value or "").strip()
+
+    @model_validator(mode="after")
+    def _require_firebase_when_enabled(self):
+        """Refuse an enabled deployment with an incomplete Firebase config.
+
+        This is local validation only: no Firebase call is made here. The
+        error names every missing environment variable so one restart attempt
+        can fix them all.
+        """
+        if not self.auth_enabled:
+            return self
+        missing = [
+            name
+            for name in (
+                "firebase_api_key",
+                "firebase_auth_domain",
+                "firebase_project_id",
+                "firebase_app_id",
+                "firebase_admin_credentials_json",
+            )
+            if not getattr(self, name)
+        ]
+        if missing:
+            raise ValueError(
+                "AUTH_ENABLED=true requires "
+                + ", ".join(name.upper() for name in missing)
+            )
+        return self
 
     @property
     def app_referer(self) -> str:

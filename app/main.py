@@ -18,13 +18,16 @@ from .journal import store
 from .logging_config import configure_logging
 from .services.transport import RETRY_DELAYS, ProviderTransport
 from .web.http import register_api_headers, register_error_handlers
-from .web.routers import ai, health, images, journal, runtime
+from .web.routers import ai, auth, health, images, journal, runtime
 from .web.static import register_static_routes
 
 
 @asynccontextmanager
 async def lifespan(application):
     settings = application.state.settings_provider.current()
+    # Auth is configured once per process. Unlike the live-reloaded settings,
+    # a credential or Firebase change needs a restart.
+    application.state.auth_settings = settings
     configure_logging(settings.log_to_stdout)
     client = httpx.AsyncClient(transport=application.state.http_transport)
     application.state.transport = ProviderTransport(
@@ -71,6 +74,8 @@ def create_app(
     application.state.mongo_client = None
     application.state.mongo_db_name = mongo_db_name
     application.state.journal_id_override = None
+    # Filled by the lifespan; auth routes read this snapshot, not live settings.
+    application.state.auth_settings = None
     application.state.image_cache_dir = Path(image_cache_dir or IMAGE_CACHE_DIR)
     # Tests inject a stubbed transport; production uses a real one.
     application.state.http_transport = http_transport
@@ -82,6 +87,7 @@ def create_app(
     register_error_handlers(application)
     application.include_router(health.router)
     application.include_router(runtime.router)
+    application.include_router(auth.router)
     application.include_router(journal.router)
     application.include_router(ai.router)
     application.include_router(images.router)
