@@ -6,6 +6,8 @@ the domain rules and their user-facing messages ("Meal must be one of…"), so a
 Pydantic validation failure only means the JSON shape itself was wrong.
 """
 
+from typing import Literal
+
 from pydantic import BaseModel, ConfigDict, Field
 
 
@@ -57,6 +59,33 @@ class AuthSessionResponse(BaseModel):
     uid: str
     email: str | None = None
     name: str | None = None
+
+
+class SyncJournalSummary(BaseModel):
+    """One side of the preview: a count and a goal, never the entry rows."""
+
+    entries: int
+    calorie_goal: int
+
+
+class SyncPreviewResponse(BaseModel):
+    """What the browser must offer when this device signs in.
+
+    ``return_to_device_on_signout`` is null while a collision still needs a
+    choice; confining it to a nullable field keeps that explicit rather than
+    letting the key disappear.
+    """
+
+    status: Literal[
+        "claim_device",
+        "use_account",
+        "combine_required",
+        "empty",
+        "already_completed",
+    ]
+    device: SyncJournalSummary
+    account: SyncJournalSummary
+    return_to_device_on_signout: bool | None = None
 
 
 # --------------------------------------------------------------- requests

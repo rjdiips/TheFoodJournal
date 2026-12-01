@@ -6,11 +6,17 @@ credentials change only on restart. The response never carries the server-only
 admin credential.
 """
 
-from fastapi import APIRouter, Depends, Request
+from fastapi import APIRouter, Depends, HTTPException, Request
 
 from ...auth.firebase import AuthIdentity
-from ..dependencies import require_auth_identity
-from ..schemas import AuthConfigResponse, AuthSessionResponse
+from ...journal import store, sync
+from ..dependencies import journal_id, json_body, require_auth_identity
+from ..schemas import (
+    ApiError,
+    AuthConfigResponse,
+    AuthSessionResponse,
+    SyncPreviewResponse,
+)
 
 
 router = APIRouter(prefix="/api/auth", tags=["auth"])
@@ -48,3 +54,40 @@ def config(request: Request):
 def session(identity: AuthIdentity = Depends(require_auth_identity)):
     """The verified UID and presentable profile fields; never a token."""
     return {"uid": identity.uid, "email": identity.email, "name": identity.name}
+
+
+_SYNC_PREVIEW_ERRORS = {
+    400: {"model": ApiError},
+    401: {"model": ApiError},
+    409: {"model": ApiError},
+    415: {"model": ApiError},
+    500: {"model": ApiError},
+    503: {"model": ApiError},
+}
+
+
+@router.post(
+    "/sync-preview",
+    response_model=SyncPreviewResponse,
+    dependencies=[Depends(json_body)],
+    responses=_SYNC_PREVIEW_ERRORS,
+)
+def sync_preview(
+    request: Request, identity: AuthIdentity = Depends(require_auth_identity)
+):
+    """Report both journals so the browser can offer claim, combine, or account.
+
+    Read-only: a missing account journal stays missing (lazy creation belongs
+    to the first write). A device consumed by this account is already complete;
+    one consumed by a different account is a conflict, never a silent switch.
+    """
+    device_id = journal_id(request)
+    try:
+        summary = sync.preview(request.app.state.mongo_db, identity, device_id)
+    except sync.SyncConflict as error:
+        raise HTTPException(409, str(error)) from error
+    except store.StoreBusy as error:
+        raise HTTPException(503, str(error)) from error
+    except store.StoreError as error:
+        raise HTTPException(500, str(error)) from error
+    return summary.payload()
