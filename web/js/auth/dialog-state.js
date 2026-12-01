@@ -232,6 +232,7 @@ export function reduceDialog(state, event) {
         pendingAction: null,
         error: null,
         conflict: null,
+        showPassword: false, // a revealed password must not survive a mode switch
       });
 
     case 'signup':
@@ -253,6 +254,7 @@ export function reduceDialog(state, event) {
         pendingAction: null,
         error: null,
         conflict: null,
+        showPassword: false, // a revealed password must not survive a mode switch
       });
 
     case 'resetSent':

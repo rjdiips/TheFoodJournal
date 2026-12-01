@@ -1421,13 +1421,16 @@ function authStorage(){
 }
 
 /* Every request the account session makes (sync preview/resolution and its
-   account journal read) is meaningless without a Bearer token. sendJson lets a
-   token-provider failure degrade to an anonymous request; for an account read
-   that would return the DEVICE journal and the session could publish it as a
-   successfully synced account document ("Synced" on device data). Requiring the
-   header here makes such a read fail, so the session surfaces `unavailable` and
-   the header shows "Sync unavailable" instead. This is the page/session
-   boundary fix; the shared request.js stays untouched. */
+   account journal read) is meaningless without a Bearer token, and those
+   requests use the raw Firebase token directly. A THROWN provider already
+   rejects before fetch in the shared request.js (and the registered getToken
+   now throws for an authenticated null token), but a NULL/empty token RESULT
+   still degrades to a genuine anonymous request there. For an account read that
+   would return the DEVICE journal, which the session could publish as a
+   successfully synced account document ("Synced" on device data). This
+   fetchImpl closes that remaining gap: requiring the Authorization header makes
+   any session-internal request without a token fail, so the session surfaces
+   `unavailable` and the header shows "Sync unavailable" instead. */
 /** @param {any} options */
 function sessionRequest(options){
   return sendJson({

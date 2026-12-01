@@ -62,6 +62,26 @@ test('sign-in and account creation switch in one dialog with one password field'
   assert.equal(signin.confirmPasswordField, false);
 });
 
+test('switching to signin or forgot hides a revealed password', async () => {
+  const { reduceDialog } = await loadDialogState();
+
+  const signup = reduceDialog({ mode: 'signin' }, { type: 'signup' });
+  const shown = reduceDialog(signup, { type: 'togglePassword' });
+  assert.equal(shown.showPassword, true, 'Show reveals the password on Create account');
+
+  // "Sign in instead" must not keep the just-revealed password in cleartext.
+  const signin = reduceDialog(shown, { type: 'signin' });
+  assert.equal(signin.mode, 'signin');
+  assert.equal(signin.showPassword, false);
+
+  // The same reset applies when switching to the forgot/reset flow.
+  const shownAgain = reduceDialog(signin, { type: 'togglePassword' });
+  assert.equal(shownAgain.showPassword, true);
+  const forgot = reduceDialog(shownAgain, { type: 'forgot' });
+  assert.equal(forgot.mode, 'reset');
+  assert.equal(forgot.showPassword, false);
+});
+
 test('password copy keeps Forgot password? inside the Password label', async () => {
   const { DIALOG_COPY } = await loadDialogState();
 
