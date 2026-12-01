@@ -13,12 +13,14 @@
 <link rel="stylesheet" href="/assets/css/food-journal/journal.css" />
 <link rel="stylesheet" href="/assets/css/food-journal/responsive.css" />
 <link rel="stylesheet" href="/assets/css/openrouter-key.css" />
+<link rel="stylesheet" href="/assets/css/auth/dialog.css" />
 </head>
 <body>
 <div class="a-page">
   <header class="a-header">
     <div class="a-header__meta"><span>Vol. I &mdash; A daily record</span><span id="headerDate"></span></div>
     <div class="a-masthead"><span class="a-masthead__rule"></span><div class="a-masthead__title">The Food Journal</div><span class="a-masthead__rule"></span></div>
+    <div id="authSlot" class="auth-slot"></div>
     <p class="a-tagline">A daily record of what nourishes you &mdash; kept gently, read often.</p>
   </header>
 
@@ -204,8 +206,9 @@
 
         <details class="a-restore">
           <summary>Restore or delete this journal</summary>
-          <p class="a-restore__note">This browser holds its own journal. Copy the id below to open the same record elsewhere.</p>
-          <label class="field" for="journalIdInput"><span>Journal id</span><input id="journalIdInput" maxlength="32" autocomplete="off" spellcheck="false" /></label>
+          <p class="a-restore__note" id="restoreNote">This browser holds its own journal. Copy the id below to open the same record elsewhere.</p>
+          <p class="a-restore__note" id="accountNote" hidden></p>
+          <label class="field" id="journalIdField" for="journalIdInput"><span>Journal id</span><input id="journalIdInput" maxlength="32" autocomplete="off" spellcheck="false" /></label>
           <div class="a-restore__actions">
             <button id="restoreIdBtn" class="btn-line" type="button">Open this journal</button>
             <button id="deleteJournalBtn" class="text-btn text-btn--danger" type="button">Delete this journal</button>

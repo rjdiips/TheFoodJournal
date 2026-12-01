@@ -113,5 +113,53 @@ class TestFoodJournalModuleGraph(unittest.TestCase):
             self.assertIn(f"{name}: forward('{name}')", client)
 
 
+class TestFoodJournalAuthAssets(unittest.TestCase):
+    """The Food Journal mounts the shared account UI without a build step."""
+
+    def setUp(self):
+        self.page = (WEB_DIR / "pages" / "food-journal.html").read_text(encoding="utf-8")
+
+    def test_one_auth_slot_sits_in_the_masthead(self):
+        self.assertEqual(self.page.count('id="authSlot"'), 1, "exactly one account mount point")
+        header = self.page.split("<nav")[0]
+        self.assertIn('id="authSlot"', header, "the account slot belongs to the masthead")
+
+    def test_shared_auth_stylesheet_is_linked_and_exists(self):
+        self.assertIn('href="/assets/css/auth/dialog.css"', self.page)
+        self.assertTrue((WEB_DIR / "css" / "auth" / "dialog.css").is_file())
+
+    def test_history_restore_controls_are_individually_addressable(self):
+        for element_id in (
+            "journalIdField", "accountNote", "restoreNote", "journalIdInput",
+            "restoreIdBtn", "deleteJournalBtn",
+        ):
+            with self.subTest(id=element_id):
+                self.assertEqual(self.page.count(f'id="{element_id}"'), 1)
+
+    def test_food_journal_boot_imports_resolvable_auth_modules(self):
+        entry = (WEB_DIR / "js" / "food-journal.js").read_text(encoding="utf-8")
+        self.assertIn("from './food-journal-auth.js'", entry)
+        for name in (
+            "createAuthSession", "createAuthDialog", "createFirebaseClient",
+            "sendJson", "mountFoodJournalAuth",
+        ):
+            with self.subTest(name=name):
+                self.assertIn(name, entry)
+        for specifier in MODULE_SPECIFIER.findall(entry):
+            with self.subTest(specifier=specifier):
+                target = (WEB_DIR / "js" / specifier).resolve()
+                self.assertTrue(target.is_file(), f"food-journal.js imports missing {specifier}")
+
+    def test_auth_mount_imports_resolve_to_real_files(self):
+        module = WEB_DIR / "js" / "food-journal-auth.js"
+        self.assertTrue(module.is_file(), "the Food Journal account mount must exist")
+        source = module.read_text(encoding="utf-8")
+        self.assertIn("from './auth/page-state.js'", source)
+        for specifier in MODULE_SPECIFIER.findall(source):
+            with self.subTest(specifier=specifier):
+                target = (module.parent / specifier).resolve()
+                self.assertTrue(target.is_file(), f"food-journal-auth.js imports missing {specifier}")
+
+
 if __name__ == "__main__":
     unittest.main()
