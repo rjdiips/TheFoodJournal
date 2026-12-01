@@ -7,6 +7,7 @@
     "web/js/journal-store.js",
     "web/js/nutriparse.js",
     "web/js/openrouter-key.js",
-    "web/js/nutriparse/**/*.js"
+    "web/js/nutriparse/**/*.js",
+    "web/js/auth/**/*.js"
   ]
 }
