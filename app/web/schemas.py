@@ -6,6 +6,8 @@ the domain rules and their user-facing messages ("Meal must be one of…"), so a
 Pydantic validation failure only means the JSON shape itself was wrong.
 """
 
+from typing import Literal
+
 from pydantic import BaseModel, ConfigDict, Field
 
 
@@ -33,6 +35,63 @@ class RuntimeConfigResponse(BaseModel):
     # The deployment key's per-browser daily allowance, or 0 when the free
     # tier is off. No personal count: /api/config carries no journal id.
     free_tries: int
+
+
+class AuthConfigResponse(BaseModel):
+    """Public Firebase browser config, or just the disabled flag.
+
+    Only the four public identifiers the browser SDK needs are exposed. The
+    server-only admin credential is never part of this response.
+    """
+
+    model_config = ConfigDict(populate_by_name=True)
+
+    enabled: bool
+    api_key: str | None = Field(default=None, alias="apiKey")
+    auth_domain: str | None = Field(default=None, alias="authDomain")
+    project_id: str | None = Field(default=None, alias="projectId")
+    app_id: str | None = Field(default=None, alias="appId")
+
+
+class AuthSessionResponse(BaseModel):
+    """The verified account identity, with no tokens or admin data."""
+
+    uid: str
+    email: str | None = None
+    name: str | None = None
+
+
+class SyncJournalSummary(BaseModel):
+    """One side of the preview: a count and a goal, never the entry rows."""
+
+    entries: int
+    calorie_goal: int
+
+
+class SyncPreviewResponse(BaseModel):
+    """What the browser must offer when this device signs in.
+
+    ``return_to_device_on_signout`` is null while a collision still needs a
+    choice; confining it to a nullable field keeps that explicit rather than
+    letting the key disappear.
+    """
+
+    status: Literal[
+        "claim_device",
+        "use_account",
+        "combine_required",
+        "empty",
+        "already_completed",
+    ]
+    device: SyncJournalSummary
+    account: SyncJournalSummary
+    return_to_device_on_signout: bool | None = None
+
+
+class SyncRequest(BaseModel):
+    """The resolution the browser chose. The server re-validates it."""
+
+    action: Literal["claim_device", "combine", "use_account"]
 
 
 # --------------------------------------------------------------- requests
@@ -96,6 +155,24 @@ class JournalDocument(BaseModel):
     calorie_goal: int
     entries: list[EntryOut] = Field(default_factory=list)
     updated_at: str | None = None
+
+
+class SyncResponse(BaseModel):
+    """The active public journal plus the resolution that occurred.
+
+    ``return_to_device_on_signout`` is true only for account selection (including
+    the harmless empty-device case); claim and combine consume the device, so it
+    is false for them.
+    """
+
+    document: JournalDocument
+    resolution: Literal[
+        "device_claimed",
+        "combined",
+        "account_selected",
+        "already_completed",
+    ]
+    return_to_device_on_signout: bool
 
 
 class ParsedItem(BaseModel):

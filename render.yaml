@@ -28,5 +28,22 @@ services:
         value: "45"
       - key: LOCAL_IMAGE_GENERATION_ENABLED
         value: "false"
+      # Optional accounts: the browser reads these public Firebase identifiers
+      # from /api/auth/config. AUTH_ENABLED=true opts in; every Firebase value
+      # below is prompted at Blueprint creation and stored only in Render's
+      # environment. No credential belongs in this file.
+      - key: AUTH_ENABLED
+        value: "true"
+      - key: FIREBASE_API_KEY
+        sync: false
+      - key: FIREBASE_AUTH_DOMAIN
+        sync: false
+      - key: FIREBASE_PROJECT_ID
+        sync: false
+      - key: FIREBASE_APP_ID
+        sync: false
+      # Server-only service-account JSON. Never commit a value here.
+      - key: FIREBASE_ADMIN_CREDENTIALS_JSON
+        sync: false
       - key: LOG_TO_STDOUT
         value: "true"

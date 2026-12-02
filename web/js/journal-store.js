@@ -11,6 +11,8 @@
 /** @typedef {{calorie_goal: number, entries: JournalEntry[]}} JournalDocument */
 /** @typedef {{moved: number, skipped: number, document: JournalDocument|null}} JournalClaim */
 
+import { sendJson } from './auth/request.js';
+
 const ENDPOINT = '/api/journal';
 const LEGACY_KEY = 'ct_data';
 const JOURNAL_ID_KEY = 'np_journal_id';
@@ -74,26 +76,44 @@ export function ensureJournalId() {
   return setJournalId(newJournalId());
 }
 
-async function request(method, path, body) {
-  /** @type {Record<string, string>} */
-  const headers = { Accept: 'application/json', 'X-Journal-Id': ensureJournalId() };
-  if (body !== undefined) headers['Content-Type'] = 'application/json';
-  const options = { method, headers };
-  if (body !== undefined) options.body = JSON.stringify(body);
+/* When an account is active, journal-store asks this provider for a token on
+   every request (sendJson refreshes it on 401). With no provider, every request
+   stays on the existing anonymous X-Journal-Id path. The provider is owned by
+   the auth session and is cleared on explicit sign-out. It never stores a
+   token here; Firebase owns tokens. */
+/** @type {((forceRefresh?: boolean) => Promise<string|null>|string|null)|null} */
+let authTokenProvider = null;
 
-  const response = await fetch(path, options);
-  let payload = null;
+/**
+ * Register (or clear) the account token provider.
+ * @param {((forceRefresh?: boolean) => Promise<string|null>|string|null)|null} provider
+ */
+export function setAuthTokenProvider(provider) {
+  authTokenProvider = typeof provider === 'function' ? provider : null;
+}
+
+/** Forget the stored and current id, then mint a fresh anonymous id. @returns {string} */
+export function resetJournalId() {
   try {
-    payload = await response.json();
+    localStorage.removeItem(JOURNAL_ID_KEY);
   } catch {
-    payload = null;
+    // Storage can be off; the in-memory id is cleared below regardless.
   }
-  if (!response.ok) {
-    throw Object.assign(new Error((payload && payload.error) || `HTTP ${response.status}`), {
-      status: response.status,
-    });
-  }
-  return payload;
+  currentJournalId = '';
+  return ensureJournalId();
+}
+
+async function request(method, path, body) {
+  return sendJson({
+    method,
+    path,
+    body,
+    // A function (not a snapshot string): sendJson reads the current id on each
+    // attempt, so an anonymous 410 rotation is reflected in the replay at once.
+    deviceId: ensureJournalId,
+    getToken: authTokenProvider || (async () => null),
+    onConsumed: resetJournalId,
+  });
 }
 
 /** @returns {JournalDocument} */

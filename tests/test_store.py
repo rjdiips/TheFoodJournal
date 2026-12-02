@@ -57,11 +57,17 @@ class StoreTestCase(unittest.TestCase):
 
 
 class TestLoad(StoreTestCase):
-    def test_an_unknown_journal_is_created_with_defaults(self):
+    def test_an_unknown_journal_reads_as_defaults_without_writing(self):
         document = store.load(self.db, self.journal_id)
         self.assertEqual(document["calorie_goal"], store.DEFAULT_GOAL)
         self.assertEqual(document["entries"], [])
-        self.assertIsNotNone(self.collection.find_one({"_id": self.journal_id}))
+        self.assertIsNone(document["updated_at"])
+        self.assertIsNone(self.collection.find_one({"_id": self.journal_id}))
+
+    def test_repeated_reads_never_create_a_journal(self):
+        for _ in range(3):
+            store.load(self.db, self.journal_id)
+        self.assertEqual(self.collection.count_documents({}), 0)
 
     def test_a_sparse_document_gets_defaults(self):
         self.insert(calorie_goal=None)
@@ -400,6 +406,206 @@ class TestWipe(StoreTestCase):
         self.assertEqual(document["entries"], [])
         self.assertEqual(store.load(self.db, self.journal_id)["entries"], [])
         self.assertEqual(len(store.load(self.db, other)["entries"]), 1)
+
+
+class _ClaimDuringDeleteCollection:
+    """A delete whose guard races with a claim landing on the document."""
+
+    def __init__(self, inner):
+        self._inner = inner
+
+    def find_one(self, *args, **kwargs):
+        kwargs.pop("session", None)
+        return self._inner.find_one(*args, **kwargs)
+
+    def delete_one(self, flt, *args, **kwargs):
+        kwargs.pop("session", None)
+        # A concurrent claim adds the marker just before the guarded delete.
+        self._inner.update_one(
+            {"_id": flt["_id"]}, {"$set": {"claimed_by_uid": "user-1"}}
+        )
+        return self._inner.delete_one(flt, *args, **kwargs)
+
+
+class _ClaimDuringDeleteDB:
+    def __init__(self, inner):
+        self.collection = _ClaimDuringDeleteCollection(inner[store.COLLECTION])
+
+    def __getitem__(self, name):
+        return self.collection
+
+
+class TestWipeClaimRace(StoreTestCase):
+    def test_a_claim_landing_before_the_delete_raises_and_keeps_the_journal(self):
+        self.insert()  # an unclaimed journal
+        racing = _ClaimDuringDeleteDB(self.db)
+        with self.assertRaises(store.ClaimedJournal):
+            store.wipe(racing, self.journal_id)
+        # The wipe did not happen: the now-claimed journal is still present.
+        raw = self.collection.find_one({"_id": self.journal_id})
+        self.assertEqual(raw["claimed_by_uid"], "user-1")
+        self.assertEqual(raw["calorie_goal"], 2000)
+
+
+class _RecordingCollection:
+    """Capture the ``session`` keyword each PyMongo call receives."""
+
+    def __init__(self, inner):
+        self._inner = inner
+        self.calls = []
+
+    def _run(self, name, *args, **kwargs):
+        self.calls.append((name, kwargs.get("session", "MISSING")))
+        kwargs.pop("session", None)  # mongomock need not interpret a sentinel
+        return getattr(self._inner, name)(*args, **kwargs)
+
+    def find_one(self, *args, **kwargs):
+        return self._run("find_one", *args, **kwargs)
+
+    def insert_one(self, *args, **kwargs):
+        return self._run("insert_one", *args, **kwargs)
+
+    def replace_one(self, *args, **kwargs):
+        return self._run("replace_one", *args, **kwargs)
+
+    def delete_one(self, *args, **kwargs):
+        return self._run("delete_one", *args, **kwargs)
+
+
+class _RecordingDB:
+    def __init__(self, inner):
+        self.collection = _RecordingCollection(inner[store.COLLECTION])
+
+    def __getitem__(self, name):
+        return self.collection
+
+    @property
+    def calls(self):
+        return self.collection.calls
+
+
+class TestSessionPlumbing(StoreTestCase):
+    def test_every_operation_forwards_the_session_keyword(self):
+        session = object()
+        recording = _RecordingDB(self.db)
+        jid = self.journal_id
+
+        store.load(recording, jid, session=session)
+        store.add_entries(recording, jid, [self.entry()], session=session)
+        store.set_goal(recording, jid, 2100, session=session)
+        entry_id = store.find_stored(recording, jid, session=session)["entries"][0]["id"]
+        store.update_entry(recording, jid, entry_id, [self.entry(name="Dal")],
+                           session=session)
+        store.delete_entry(recording, jid, entry_id, session=session)
+        store.wipe(recording, jid, session=session)
+
+        self.assertTrue(recording.calls)
+        self.assertTrue({"find_one", "insert_one", "replace_one", "delete_one"}
+                        <= {name for name, _ in recording.calls})
+        for name, passed in recording.calls:
+            self.assertIs(passed, session, f"{name} did not receive the session")
+
+    def test_operations_remain_valid_without_a_session(self):
+        self.assertEqual(store.load(self.db, self.journal_id)["entries"], [])
+        self.assertEqual(len(self.add(self.entry())["entries"]), 1)
+
+
+class TestStoredAccess(StoreTestCase):
+    def claimed_document(self):
+        return {
+            "_id": self.journal_id,
+            "calorie_goal": 2000,
+            "rev": 3,
+            "updated_at": datetime.now(timezone.utc),
+            "entries": [],
+            "claimed_by_uid": "user-1",
+            "claimed_at": datetime(2026, 12, 1, tzinfo=timezone.utc),
+        }
+
+    def test_find_stored_returns_none_for_a_missing_journal(self):
+        self.assertIsNone(store.find_stored(self.db, self.journal_id))
+
+    def test_find_stored_returns_the_normalised_internal_document(self):
+        self.insert()
+        document = store.find_stored(self.db, self.journal_id)
+        self.assertEqual(document["_id"], self.journal_id)
+        self.assertEqual(document["calorie_goal"], 2000)
+        self.assertEqual(document["rev"], 0)
+        self.assertIn("entries", document)
+        self.assertIn("updated_at", document)
+
+    def test_public_excludes_claim_metadata(self):
+        public = store.public(self.claimed_document())
+        self.assertNotIn("claimed_by_uid", public)
+        self.assertNotIn("claimed_at", public)
+        self.assertEqual(set(public), {"calorie_goal", "entries", "updated_at"})
+
+    def test_stored_preserves_claim_metadata(self):
+        self.collection.insert_one(self.claimed_document())
+        stored = store.find_stored(self.db, self.journal_id, allow_claimed=True)
+        self.assertEqual(stored["claimed_by_uid"], "user-1")
+        self.assertIsNotNone(stored["claimed_at"])
+
+    def test_a_revision_guarded_write_preserves_claim_metadata(self):
+        self.collection.insert_one(self.claimed_document())
+        store.set_goal(self.db, self.journal_id, 1800, allow_claimed=True)
+        raw = self.collection.find_one({"_id": self.journal_id})
+        self.assertEqual(raw["claimed_by_uid"], "user-1")
+        self.assertEqual(raw["calorie_goal"], 1800)
+        self.assertEqual(raw["rev"], 4)
+        self.assertNotIn(
+            "claimed_by_uid",
+            store.load(self.db, self.journal_id, allow_claimed=True),
+        )
+
+
+class TestClaimedGuard(StoreTestCase):
+    def insert_claimed(self):
+        self.insert(claimed_by_uid="user-1",
+                    claimed_at=datetime(2026, 12, 1, tzinfo=timezone.utc))
+
+    def test_claimed_journal_is_a_store_error(self):
+        self.assertTrue(issubclass(store.ClaimedJournal, store.StoreError))
+
+    def test_find_stored_refuses_a_claimed_journal_by_default(self):
+        self.insert_claimed()
+        with self.assertRaises(store.ClaimedJournal):
+            store.find_stored(self.db, self.journal_id)
+
+    def test_find_stored_allows_a_claimed_journal_when_opted_in(self):
+        self.insert_claimed()
+        document = store.find_stored(self.db, self.journal_id, allow_claimed=True)
+        self.assertEqual(document["claimed_by_uid"], "user-1")
+
+    def test_load_refuses_a_claimed_journal(self):
+        self.insert_claimed()
+        with self.assertRaises(store.ClaimedJournal):
+            store.load(self.db, self.journal_id)
+
+    def test_every_mutation_refuses_a_claimed_journal(self):
+        self.insert_claimed()
+        operations = (
+            ("add_entries", lambda: store.add_entries(
+                self.db, self.journal_id, [self.entry()])),
+            ("set_goal", lambda: store.set_goal(self.db, self.journal_id, 1800)),
+            ("delete_entry", lambda: store.delete_entry(
+                self.db, self.journal_id, "dev")),
+            ("update_entry", lambda: store.update_entry(
+                self.db, self.journal_id, "dev", [self.entry()])),
+            ("wipe", lambda: store.wipe(self.db, self.journal_id)),
+        )
+        for name, operation in operations:
+            with self.subTest(operation=name):
+                with self.assertRaises(store.ClaimedJournal):
+                    operation()
+        self.assertEqual(
+            self.collection.find_one({"_id": self.journal_id})["calorie_goal"], 2000
+        )
+
+    def test_wipe_can_delete_a_claimed_journal_when_opted_in(self):
+        self.insert_claimed()
+        store.wipe(self.db, self.journal_id, allow_claimed=True)
+        self.assertIsNone(self.collection.find_one({"_id": self.journal_id}))
 
 
 if __name__ == "__main__":

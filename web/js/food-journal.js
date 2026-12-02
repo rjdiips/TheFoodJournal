@@ -5,8 +5,13 @@ import { Config } from './config-module.js';
 import { aiHeaders, mountKeySettings, needsKey, reportKeyFailure, setFreeTriesLeft, showKeyProblem } from './openrouter-key.js';
 import {
   read, addEntries, updateEntries, removeEntry, setGoal, claimBrowserEntries,
-  ensureJournalId, setJournalId, wipeJournal,
+  ensureJournalId, setJournalId, resetJournalId, wipeJournal,
 } from './journal-store.js';
+import { sendJson } from './auth/request.js';
+import { createAuthSession } from './auth/session.js';
+import { createFirebaseClient } from './auth/firebase-client.js';
+import { createAuthDialog } from './auth/dialog.js';
+import { mountFoodJournalAuth } from './food-journal-auth.js';
 
 const defaultData=()=>({calorie_goal:2000, entries:[]});
 /* The journal lives on the server, one per browser id, and is shared with the
@@ -1407,23 +1412,148 @@ function applyKeyIntro(provider){
   if(note) note.textContent='Nothing here is sent to OpenRouter. There is no key to paste or keep.';
 }
 
-async function boot(){
-  const journalReady=(async()=>{
-    try{
-      applyData(await read());
-      const claim=await claimBrowserEntries(data);
+/* ---------- optional accounts: boot, header, and History ---------- */
+
+const AUTH_CONFIG_TIMEOUT_MS=5000;
+
+function authStorage(){
+  try{ return localStorage; }catch{ return null; }
+}
+
+/* Every request the account session makes (sync preview/resolution and its
+   account journal read) is meaningless without a Bearer token, and those
+   requests use the raw Firebase token directly. A THROWN provider already
+   rejects before fetch in the shared request.js (and the registered getToken
+   now throws for an authenticated null token), but a NULL/empty token RESULT
+   still degrades to a genuine anonymous request there. For an account read that
+   would return the DEVICE journal, which the session could publish as a
+   successfully synced account document ("Synced" on device data). This
+   fetchImpl closes that remaining gap: requiring the Authorization header makes
+   any session-internal request without a token fail, so the session surfaces
+   `unavailable` and the header shows "Sync unavailable" instead. */
+/** @param {any} options */
+function sessionRequest(options){
+  return sendJson({
+    ...options,
+    fetchImpl:(path,init)=>{
+      const headers=/** @type {any} */ (init.headers||{});
+      if(!headers.Authorization) throw new Error('Account session token is unavailable.');
+      return fetch(path,init);
+    },
+  });
+}
+
+/* Legacy ct_data rows move into the unclaimed device journal. The session calls
+   this before an account sync resolution; the boot also calls the same read +
+   claimBrowserEntries pair itself, but only in pure device mode. */
+async function migrateDevice(){
+  return claimBrowserEntries(await read());
+}
+
+async function fetchAuthConfig(){
+  const controller=new AbortController();
+  const timer=setTimeout(()=>controller.abort(),AUTH_CONFIG_TIMEOUT_MS);
+  try{
+    const response=await fetch('/api/auth/config',{
+      headers:{Accept:'application/json'},
+      cache:'no-store',
+      signal:controller.signal,
+    });
+    if(!response.ok) return null;
+    return await response.json();
+  }catch{
+    return null; // auth disabled or unavailable: anonymous startup continues
+  }finally{
+    clearTimeout(timer);
+  }
+}
+
+/* Apply an account document, or reread the device journal when passed null.
+   The real handler is async so the mount renders only after the read settles. */
+/** @param {any|null} document */
+async function onAuthDocument(document){
+  if(document){ applyData(document); return; }
+  try{
+    applyData(await read());
+    journalIdInput.value=ensureJournalId();
+  }catch(error){
+    toast('The journal didn’t load. Check your connection — your entries are safe on the server.','error');
+  }
+}
+
+/** @param {any} _error */
+function onAuthError(_error){
+  toast('Account sync is unavailable. Your device journal is still here.','error');
+}
+
+async function startAuth(){
+  const config=await fetchAuthConfig();
+  const enabled=Boolean(config&&config.enabled===true);
+  const firebase=enabled?createFirebaseClient({
+    apiKey:config.apiKey,
+    authDomain:config.authDomain,
+    projectId:config.projectId,
+    appId:config.appId,
+  }):null;
+
+  const session=createAuthSession({
+    firebase,
+    getDeviceId:ensureJournalId,
+    setDeviceId:setJournalId,
+    resetDeviceId:resetJournalId,
+    request:sessionRequest,
+    storage:authStorage(),
+    migrateDevice,
+  });
+
+  /* Resolve auth before the active journal read. With auth disabled this is a
+     synchronous state change: no Firebase client, no CDN, and no popup. With
+     auth enabled the Firebase startup is bounded and resolves signed-out when
+     the CDN or config is missing, so anonymous startup still completes. */
+  await session.start();
+
+  const dialog=createAuthDialog(session);
+  const mount=mountFoodJournalAuth({
+    session,dialog,
+    onDocument:onAuthDocument,
+    onRender:render,
+    onError:onAuthError,
+  });
+  mount.render(session.snapshot()); // paint only; never auto-opens the dialog
+  return {session,authDisabled:!firebase};
+}
+
+/* Load the active journal after auth resolution. An authenticated session
+   already read (and owns) its account document during resolution; device mode
+   reads the per-browser journal. The legacy ct_data migration runs only when
+   auth is disabled, because an enabled session's migrateDevice already did it. */
+async function reconcileJournal(session,authDisabled){
+  const snap=session?session.snapshot():null;
+  if(snap&&snap.status==='authenticated'&&snap.document){
+    applyData(snap.document);
+    return;
+  }
+  try{
+    const doc=await read();
+    applyData(doc);
+    journalIdInput.value=ensureJournalId();
+    if(authDisabled){
+      const claim=await claimBrowserEntries(doc);
       if(claim.document) applyData(claim.document);
       if(claim.moved) toast(`Moved ${claim.moved} ${claim.moved===1?'entry':'entries'} from this browser into your journal.`,'success');
       if(claim.skipped) toast(`${claim.skipped} ${claim.skipped===1?'entry':'entries'} couldn’t be read, so they stayed in this browser.`,'error');
-    }catch(error){
-      toast('The journal didn’t load. Check your connection — your entries are safe on the server.','error');
     }
-  })();
-  /* Neither request can block the other: the journal renders as soon as its
-     document arrives, and the timeouts apply once the config call settles. */
+  }catch(error){
+    toast('The journal didn’t load. Check your connection — your entries are safe on the server.','error');
+  }
+}
+
+async function boot(){
+  /* Config/timeout loading starts in parallel with auth boot, as before. */
   timeoutReady=loadTimeouts();
-  await journalReady;
-  render();
+  const auth=await startAuth();        // resolve auth before the active read
+  await reconcileJournal(auth.session,auth.authDisabled);
+  render();                            // first paint uses the existing render
   await timeoutReady;
 }
 boot();
