@@ -219,6 +219,11 @@ def _use_account(db, identity: AuthIdentity, device_id: str) -> SyncResult:
         if claimed_by != identity.uid:
             raise store.ClaimedJournal(_OTHER_ACCOUNT_MESSAGE)
         return SyncResult(_account_document(account), ALREADY_COMPLETED, False)
+    device_entries = len(device["entries"]) if device is not None else 0
+    account_entries = len(account["entries"]) if account is not None else 0
+    status, _ = state_for(device_entries, account_entries)
+    if status not in (USE_ACCOUNT, EMPTY, COMBINE_REQUIRED):
+        raise SyncStaleAction(_fresh_preview(device, account))
     return SyncResult(_account_document(account), ACCOUNT_SELECTED, True)
 
 

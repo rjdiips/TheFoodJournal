@@ -339,6 +339,18 @@ class TestSyncStaleActions(SyncResolveTestCase):
         self.assertEqual(response.json()["preview"]["status"], "claim_device")
         self.assertIsNone(self.account_raw())
 
+    def test_use_account_when_claim_is_required_is_409_with_preview(self):
+        self.seed_device(count=6, goal=2200)
+        before_device = self.device_raw()
+        response = self.post_sync("user-1", "use_account")
+        self.assertEqual(response.status_code, 409, response.text)
+        body = response.json()
+        self.assertEqual(body["preview"]["status"], "claim_device")
+        self.assertEqual(body["preview"]["device"]["entries"], 6)
+        self.assertEqual(body["preview"]["account"]["entries"], 0)
+        self.assertEqual(self.device_raw(), before_device)
+        self.assertIsNone(self.account_raw())
+
     def test_cross_uid_consumed_source_is_409_error_envelope(self):
         self.seed_device(count=6, claimed_by="user-2")
         before_device = self.device_raw()
