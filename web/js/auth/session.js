@@ -69,6 +69,12 @@ export function createAuthSession({
   let lastAuthSignal = '';
   let authResolutionPromise = /** @type {Promise<any>|null} */ (null);
 
+  // Explicit provider attempts form a small generation boundary. Cancelling an
+  // unresolved attempt closes that generation: its late Firebase callbacks are
+  // ignored, while a deliberate new sign-in opens the next one.
+  let authAttempt = 0;
+  let cancelledAuthAttempt = -1;
+
   const isCurrent = (gen) => gen === epoch;
 
   /** @returns {Snapshot} */
@@ -182,6 +188,11 @@ export function createAuthSession({
 
   /** @param {any} user */
   function handleAuth(user) {
+    if (user && authAttempt === cancelledAuthAttempt) {
+      // The provider completed an attempt the user already cancelled. Do not
+      // let its late success activate or claim a journal.
+      return Promise.resolve(snapshot());
+    }
     if (!user) {
       if (state.status === 'anonymous' || state.status === 'disabled') {
         // Echo of an explicit sign-out, or an already-anonymous late notice.
@@ -218,6 +229,7 @@ export function createAuthSession({
   /** @param {number} gen @param {boolean} applyReturn */
   async function finishSignOut(gen, applyReturn) {
     if (!isCurrent(gen)) return;
+    cancelledAuthAttempt = authAttempt;
     deactivate(applyReturn);
     if (firebase) {
       try { await firebase.signOut(); } catch { /* best-effort */ }
@@ -451,18 +463,21 @@ export function createAuthSession({
     return Promise.reject(new Error('Sign-in is unavailable.'));
   }
 
+  /** @param {string} method @param {any[]} args */
+  function beginSignIn(method, args) {
+    if (!firebase) return unavailableSignIn();
+    authAttempt += 1;
+    return firebase[method](...args);
+  }
+
   return {
     start,
     snapshot,
     onChange,
     getToken,
-    signInWithGoogle: () => (firebase ? firebase.signInWithGoogle() : unavailableSignIn()),
-    signInWithEmail: (email, password) => (
-      firebase ? firebase.signInWithEmail(email, password) : unavailableSignIn()
-    ),
-    createAccount: (email, password) => (
-      firebase ? firebase.createWithEmail(email, password) : unavailableSignIn()
-    ),
+    signInWithGoogle: () => beginSignIn('signInWithGoogle', []),
+    signInWithEmail: (email, password) => beginSignIn('signInWithEmail', [email, password]),
+    createAccount: (email, password) => beginSignIn('createWithEmail', [email, password]),
     resetPassword: (email) => (firebase ? firebase.resetPassword(email) : unavailableSignIn()),
     resolveConflict,
     cancel,

@@ -273,6 +273,59 @@ test('cancel signs out the unresolved Firebase user and keeps the device journal
   assert.equal(await h.session.getToken(), null);
 });
 
+test('a late provider completion after cancel cannot claim the device journal', async () => {
+  let previewNumber = 0;
+  const h = await makeHarness({
+    user: fakeUser('user-1'),
+    sync: syncResult('device_claimed', false),
+    responses: {
+      'POST /api/auth/sync-preview': () => {
+        previewNumber += 1;
+        return previewNumber === 1 ? preview('combine_required') : preview('claim_device');
+      },
+    },
+  });
+  await h.session.start();
+  assert.equal(h.session.snapshot().status, 'conflict');
+  await h.session.cancel();
+  assert.equal(h.session.snapshot().status, 'anonymous');
+  const previewsBeforeLateCallback = h.previewCalls();
+
+  await h.firebase.emit(fakeUser('user-1'));
+  await new Promise((resolve) => setImmediate(resolve));
+
+  assert.equal(h.session.snapshot().status, 'anonymous');
+  assert.equal(h.previewCalls(), previewsBeforeLateCallback);
+  assert.equal(h.syncCalls(), 0);
+  assert.equal(h.firebase.signOutCalls.length, 1);
+});
+
+test('a deliberate new sign-in after cancel is still allowed', async () => {
+  let previewNumber = 0;
+  const h = await makeHarness({
+    user: fakeUser('user-1'),
+    sync: syncResult('device_claimed', false),
+    responses: {
+      'POST /api/auth/sync-preview': () => {
+        previewNumber += 1;
+        return previewNumber === 1 ? preview('combine_required') : preview('claim_device');
+      },
+    },
+  });
+  await h.session.start();
+  await h.session.cancel();
+  assert.equal(h.session.snapshot().status, 'anonymous');
+
+  await h.session.signInWithEmail('user-1@example.com', 'password');
+  await h.firebase.emit(fakeUser('user-1'));
+  await new Promise((resolve) => setImmediate(resolve));
+
+  assert.equal(h.session.snapshot().status, 'authenticated');
+  assert.equal(h.session.snapshot().resolution, 'device_claimed');
+  assert.equal(h.previewCalls(), 2);
+  assert.equal(h.syncCalls(), 1);
+});
+
 test('resolveConflict applies the chosen combine action', async () => {
   const h = await makeHarness({
     user: fakeUser('user-1'),
