@@ -36,8 +36,9 @@ class TestSyncRaceIntegration(unittest.TestCase):
         from pymongo import MongoClient
 
         self.client = MongoClient(TEST_URI, serverSelectionTimeoutMS=5000)
-        # A unique test-only database; cleanup drops only this one.
-        self.db_name = "nutriparse_sync_race_" + uuid.uuid4().hex
+        # A unique test-only database; cleanup drops only this one. Atlas limits
+        # database names to 38 bytes, so keep the prefix short.
+        self.db_name = "npsr_" + uuid.uuid4().hex
         self.db = self.client[self.db_name]
         self.addCleanup(self._cleanup)
         self.db[store.COLLECTION].insert_one({
