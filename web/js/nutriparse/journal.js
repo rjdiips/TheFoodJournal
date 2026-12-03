@@ -28,6 +28,11 @@ function applyDoc(doc) {
   return journal;
 }
 
+/** Number of entries in the active journal, for the dialog's device record. */
+export function journalEntryCount() {
+  return Array.isArray(journal.entries) ? journal.entries.length : 0;
+}
+
 /* Entries saved before the server owned the store live in localStorage. Carry
    them up exactly once. The account session calls this through its
    `migrateDevice` hook before a sync resolution; page boot calls it directly

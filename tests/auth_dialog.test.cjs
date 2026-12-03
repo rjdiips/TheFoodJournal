@@ -212,11 +212,14 @@ test('collision copy shows both counts, both targets, and keeps the account goal
   assert.equal(copy.accountCount, 3);
   assert.equal(copy.accountGoal, 2200);
 
-  assert.match(copy.intro, /nothing is discarded/i);
-  assert.match(copy.note, /similar/i);
-  assert.match(copy.note, /not removed/i);
-  assert.match(copy.combineNote, /every entry/i);
-  assert.match(copy.combineNote, /account.s existing daily target/i);
+  assert.match(copy.intro, /both have saved meals/i);
+  assert.match(copy.intro, /synced journal/i);
+  assert.match(copy.note, /nothing is deleted/i);
+  assert.match(copy.note, /even if two look the same/i);
+  assert.match(copy.combineNote, /all 15 entries/i);
+  assert.match(copy.combineNote, /2,200 kcal target/i);
+  assert.match(copy.useAccountNote, /3 synced entries/i);
+  assert.match(copy.useAccountNote, /12 entries here/i);
 });
 
 test('unresolved startup conflict does not claim synced or auto-open', async () => {

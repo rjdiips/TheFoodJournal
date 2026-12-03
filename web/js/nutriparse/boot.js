@@ -18,7 +18,7 @@ import {
 } from '../journal-store.js';
 import { showSample } from './samples.js';
 import {
-  applyJournalDocument, loadJournal, migrateLegacyJournal, renderJournal,
+  applyJournalDocument, journalEntryCount, loadJournal, migrateLegacyJournal, renderJournal,
 } from './journal.js';
 import { loadComposeJournal, mountComposeAuth } from './auth.js';
 import { repaintStepsOverflow } from './recipes.js';
@@ -164,7 +164,7 @@ async function boot() {
     await migrateLegacyJournal(loaded);
   }
 
-  const dialog = createAuthDialog(session);
+  const dialog = createAuthDialog(session, { getDeviceEntries: journalEntryCount });
   const mount = mountComposeAuth({
     session,
     dialog,

@@ -36,6 +36,16 @@ function attribute(value) {
   return value.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
 }
 
+const googleLogo = `<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#4285F4" d="M21.6 12.23c0-.68-.06-1.34-.18-1.97H12v3.73h5.38a4.6 4.6 0 0 1-2 3.02v2.42h3.24c1.9-1.75 2.98-4.32 2.98-7.2Z"/><path fill="#34A853" d="M12 22c2.7 0 4.98-.9 6.63-2.43l-3.24-2.42c-.9.6-2.05.96-3.39.96-2.61 0-4.82-1.76-5.61-4.13H3.05v2.5A10 10 0 0 0 12 22Z"/><path fill="#FBBC05" d="M6.39 13.98A6.02 6.02 0 0 1 6.07 12c0-.69.12-1.36.32-1.98v-2.5H3.05A10 10 0 0 0 2 12c0 1.61.39 3.14 1.05 4.48l3.34-2.5Z"/><path fill="#EA4335" d="M12 5.89c1.47 0 2.79.5 3.83 1.5l2.87-2.87A9.62 9.62 0 0 0 12 2a10 10 0 0 0-8.95 5.52l3.34 2.5C7.18 7.65 9.39 5.89 12 5.89Z"/></svg>`;
+
+const bookIcon = `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M5 3h12a2 2 0 0 1 2 2v16H7a2 2 0 0 1-2-2V3Z"/><path d="M5 17a2 2 0 0 1 2-2h12M9 7h6"/></svg>`;
+
+/** @param {number} value @returns {string} */
+function grouped(value) {
+  const safe = Math.max(0, Math.floor(Number(value) || 0));
+  return String(safe).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+}
+
 /** @param {unknown} action @returns {string} */
 function busyMessage(action) {
   switch (action) {
@@ -49,15 +59,75 @@ function busyMessage(action) {
 }
 
 /** @param {any} state @returns {string} */
-function titleFor(state) {
+function kickerFor(state) {
   switch (state.mode) {
-    case 'signup': return DIALOG_COPY.createTitle;
-    case 'reset': return DIALOG_COPY.resetTitle;
-    case 'resetSent': return DIALOG_COPY.resetSentTitle;
-    case 'conflict': return DIALOG_COPY.conflictTitle;
-    case 'busy': return DIALOG_COPY.busyTitle;
-    default: return DIALOG_COPY.welcomeBack;
+    case 'reset':
+    case 'resetSent': return DIALOG_COPY.kickerReset;
+    case 'conflict': return DIALOG_COPY.kickerConflict;
+    default: return DIALOG_COPY.kicker;
   }
+}
+
+/** The approved dialog titles are deliberately split across two lines. */
+/** @param {any} state @returns {string} */
+function titleMarkup(state) {
+  switch (state.mode) {
+    case 'signup': return 'Keep the days<br><em>together.</em>';
+    case 'reset':
+    case 'resetSent': return 'A way<br><em>back in.</em>';
+    case 'conflict': return 'Bring both records<br><em>together?</em>';
+    case 'busy': return 'Just a<br><em>moment.</em>';
+    default: return 'Welcome<br><em>back.</em>';
+  }
+}
+
+/** The same title as one spoken sentence; a <br> alone reads as no space. */
+/** @param {any} state @returns {string} */
+function titleLabel(state) {
+  switch (state.mode) {
+    case 'signup': return 'Keep the days together.';
+    case 'reset':
+    case 'resetSent': return 'A way back in.';
+    case 'conflict': return 'Bring both records together?';
+    case 'busy': return 'Just a moment.';
+    default: return 'Welcome back.';
+  }
+}
+
+/** @param {any} state @returns {string} */
+function copyFor(state) {
+  switch (state.mode) {
+    case 'signup': return DIALOG_COPY.createCopy;
+    case 'reset': return DIALOG_COPY.resetCopy;
+    case 'resetSent': return DIALOG_COPY.resetSentCopy;
+    case 'conflict': return conflictCopy(state.conflict).intro;
+    case 'busy': return DIALOG_COPY.busyCopy;
+    default: return DIALOG_COPY.signInCopy;
+  }
+}
+
+/** @param {number} deviceEntries @returns {string} */
+function localRecordMarkup(deviceEntries) {
+  const count = Math.max(0, Math.floor(Number(deviceEntries) || 0));
+  const record = count
+    ? `This device has <strong>${grouped(count)} ${count === 1 ? 'entry' : 'entries'}</strong>
+        ready to come with you.`
+    : 'This device has <strong>no saved entries yet</strong>.';
+  return `
+    <div class="auth-local-record">
+      ${bookIcon}
+      <span>${record}</span>
+    </div>`;
+}
+
+/** @returns {string} */
+function googleButton() {
+  return `
+    <button type="button" class="auth-btn auth-btn--google" data-auth-action="google"
+      data-auth-key="google">
+      <span class="auth-google-mark" aria-hidden="true">${googleLogo}</span>
+      <span>${DIALOG_COPY.google}</span>
+    </button>`;
 }
 
 /** @param {any} state @returns {string} */
@@ -71,14 +141,15 @@ function passwordField(state) {
   return `
     <div class="auth-field">
       <div class="auth-field__row">
-        <label class="auth-field__label" for="auth-password"
-          aria-label="${attribute(DIALOG_COPY.passwordLabel)}">${DIALOG_COPY.passwordLabel}
+        <label class="auth-field__label" for="auth-password">${DIALOG_COPY.passwordLabel}
           ${forgot}
         </label>
       </div>
       <div class="auth-password">
         <input id="auth-password" data-auth-password class="auth-input" type="password"
-          name="password" autocomplete="${state.mode === 'signup' ? 'new-password' : 'current-password'}"
+          name="password" placeholder="\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u2022"
+          aria-label="${attribute(DIALOG_COPY.passwordLabel)}"
+          autocomplete="${state.mode === 'signup' ? 'new-password' : 'current-password'}"
           ${state.mode === 'signup' ? `minlength="${PASSWORD_MIN_LENGTH}" aria-describedby="auth-password-hint"` : ''}
           required />
         <button type="button" class="auth-show" data-auth-action="toggle-password"
@@ -89,25 +160,23 @@ function passwordField(state) {
     </div>`;
 }
 
-/** @returns {string} */
-function emailField() {
+/** @param {string} [label] @returns {string} */
+function emailField(label = DIALOG_COPY.emailLabel) {
   return `
     <label class="auth-field" for="auth-email">
-      <span class="auth-field__label">${DIALOG_COPY.emailLabel}</span>
+      <span class="auth-field__label">${label}</span>
       <input id="auth-email" data-auth-email class="auth-input" type="email" name="email"
+        placeholder="you@example.com"
         autocomplete="email" inputmode="email" autocapitalize="none" spellcheck="false" required />
     </label>`;
 }
 
-/** @param {any} state @returns {string} */
-function signinBody(state) {
+/** @param {any} state @param {number} deviceEntries @returns {string} */
+function signinBody(state, deviceEntries) {
   return `
-    <div class="auth-stack">
-      <button type="button" class="auth-btn auth-btn--google" data-auth-action="google"
-        data-auth-key="google">
-        <span class="auth-google-mark" aria-hidden="true">G</span>
-        <span>${DIALOG_COPY.google}</span>
-      </button>
+    <div class="auth-stack auth-stack--auth">
+      ${localRecordMarkup(deviceEntries)}
+      ${googleButton()}
       <p class="auth-divider"><span>${DIALOG_COPY.divider}</span></p>
       <form class="auth-form" data-auth-form="signin" novalidate>
         ${emailField()}
@@ -116,18 +185,22 @@ function signinBody(state) {
           ${DIALOG_COPY.signInSubmit}
         </button>
       </form>
-      <p class="auth-switch">New here?
+      <p class="auth-switch">New to The Food Journal?
         <button type="button" class="auth-link" data-auth-action="signup"
           data-auth-key="switch-signup">${DIALOG_COPY.switchToSignup}</button>
       </p>
+      <button type="button" class="auth-btn auth-btn--quiet" data-auth-action="close"
+        data-auth-key="not-now">${DIALOG_COPY.notNow}</button>
     </div>`;
 }
 
-/** @param {any} state @returns {string} */
-function signupBody(state) {
+/** @param {any} state @param {number} deviceEntries @returns {string} */
+function signupBody(state, deviceEntries) {
   return `
-    <div class="auth-stack">
-      <p class="auth-sub">One password, eight characters or more. No confirmation field to retype.</p>
+    <div class="auth-stack auth-stack--auth">
+      ${localRecordMarkup(deviceEntries)}
+      ${googleButton()}
+      <p class="auth-divider"><span>${DIALOG_COPY.divider}</span></p>
       <form class="auth-form" data-auth-form="signup" novalidate>
         ${emailField()}
         ${passwordField(state)}
@@ -139,33 +212,37 @@ function signupBody(state) {
         <button type="button" class="auth-link" data-auth-action="signin"
           data-auth-key="switch-signin">${DIALOG_COPY.switchToSignin}</button>
       </p>
+      <button type="button" class="auth-btn auth-btn--quiet" data-auth-action="close"
+        data-auth-key="not-now">${DIALOG_COPY.notNow}</button>
     </div>`;
 }
 
-/** @param {any} state @returns {string} */
-function resetBody(state) {
+function resetBody() {
   return `
-    <div class="auth-stack">
-      <p class="auth-sub">Enter the email for your account. If it exists, a reset link will be sent.</p>
+    <div class="auth-stack auth-stack--auth">
       <form class="auth-form" data-auth-form="reset" novalidate>
-        ${emailField()}
+        ${emailField(DIALOG_COPY.accountEmailLabel)}
         <button type="submit" class="auth-btn auth-btn--ink" data-auth-key="submit">
           ${DIALOG_COPY.resetSubmit}
         </button>
       </form>
-      <p class="auth-switch">
+      <p class="auth-switch">Remembered it?
         <button type="button" class="auth-link" data-auth-action="signin"
           data-auth-key="switch-signin">${DIALOG_COPY.backToSignin}</button>
       </p>
+      <button type="button" class="auth-btn auth-btn--quiet" data-auth-action="close"
+        data-auth-key="not-now">${DIALOG_COPY.notNow}</button>
     </div>`;
 }
 
 function resetSentBody() {
   return `
     <div class="auth-stack">
-      <p class="auth-confirm" role="status">${DIALOG_COPY.resetSentBody}</p>
-      <button type="button" class="auth-btn auth-btn--ink" data-auth-action="close"
-        data-auth-key="close">${DIALOG_COPY.resetSentDone}</button>
+      <p class="auth-confirm" role="status">
+        <strong>Check your inbox.</strong>${DIALOG_COPY.resetSentBody}
+      </p>
+      <button type="button" class="auth-btn auth-btn--ink" data-auth-action="signin"
+        data-auth-key="switch-signin">${DIALOG_COPY.backToSignin}</button>
     </div>`;
 }
 
@@ -187,70 +264,82 @@ function conflictBody(state) {
   const copy = conflictCopy(state.conflict);
   return `
     <div class="auth-stack auth-stack--conflict">
-      <p class="auth-sub">${copy.intro}</p>
-      <dl class="auth-conflict-grid">
-        <div class="auth-conflict-side">
-          <dt>${copy.deviceLabel}</dt>
-          <dd class="auth-conflict-count">${copy.deviceEntries}</dd>
-          <dd class="auth-conflict-target">${copy.deviceTarget}</dd>
+      <div class="auth-records">
+        <div class="auth-record">
+          <div class="auth-record__head"><span class="auth-dot"></span>${copy.deviceLabel}</div>
+          <strong>${grouped(copy.deviceCount)}</strong>
+          <span>saved ${copy.deviceCount === 1 ? 'entry' : 'entries'}</span>
+          <span class="auth-record__goal">Daily target · <b>${grouped(copy.deviceGoal)} kcal</b></span>
         </div>
-        <div class="auth-conflict-side">
-          <dt>${copy.accountLabel}</dt>
-          <dd class="auth-conflict-count">${copy.accountEntries}</dd>
-          <dd class="auth-conflict-target">${copy.accountTarget}</dd>
+        <div class="auth-record">
+          <div class="auth-record__head"><span class="auth-dot auth-dot--account"></span>${copy.accountLabel}</div>
+          <strong>${grouped(copy.accountCount)}</strong>
+          <span>saved ${copy.accountCount === 1 ? 'entry' : 'entries'}</span>
+          <span class="auth-record__goal">Daily target · <b>${grouped(copy.accountGoal)} kcal</b></span>
         </div>
-      </dl>
-      <p class="auth-note">${copy.note}</p>
-      <div class="auth-actions">
-        <button type="button" class="auth-btn auth-btn--ink" data-auth-action="combine"
-          data-auth-key="combine">${copy.combineLabel}</button>
-        <p class="auth-action-note">${copy.combineNote}</p>
-        <button type="button" class="auth-btn auth-btn--line" data-auth-action="use-account"
-          data-auth-key="use-account">${copy.useAccountLabel}</button>
-        <p class="auth-action-note">${copy.useAccountNote}</p>
-        <button type="button" class="auth-btn auth-btn--quiet" data-auth-action="close"
-          data-auth-key="not-now">${copy.notNowLabel}</button>
       </div>
+      <div class="auth-choices">
+        <button type="button" class="auth-choice auth-choice--primary" data-auth-action="combine"
+          data-auth-key="combine">
+          <span><strong>${copy.combineLabel}</strong><small>${copy.combineNote}</small></span>
+          <span class="auth-choice__arrow" aria-hidden="true">→</span>
+        </button>
+        <button type="button" class="auth-choice" data-auth-action="use-account"
+          data-auth-key="use-account">
+          <span><strong>${copy.useAccountLabel}</strong><small>${copy.useAccountNote}</small></span>
+          <span class="auth-choice__arrow" aria-hidden="true">→</span>
+        </button>
+      </div>
+      <p class="auth-note">${copy.note}</p>
+      <button type="button" class="auth-btn auth-btn--quiet" data-auth-action="close"
+        data-auth-key="not-now">${copy.notNowLabel}</button>
     </div>`;
 }
 
-/** @param {any} state @returns {string} */
-function bodyFor(state) {
+/** @param {any} state @param {number} deviceEntries @returns {string} */
+function bodyFor(state, deviceEntries) {
   switch (state.mode) {
-    case 'signup': return signupBody(state);
-    case 'reset': return resetBody(state);
+    case 'signup': return signupBody(state, deviceEntries);
+    case 'reset': return resetBody();
     case 'resetSent': return resetSentBody();
     case 'busy': return busyBody(state);
     case 'conflict': return conflictBody(state);
-    default: return signinBody(state);
+    default: return signinBody(state, deviceEntries);
   }
 }
 
-/** @param {any} state @returns {string} */
-function markup(state) {
+/** @param {any} state @param {number} deviceEntries @returns {string} */
+function markup(state, deviceEntries) {
   return `
     <div class="auth-dialog__head">
-      <span class="auth-dialog__kicker">${DIALOG_COPY.kicker}</span>
+      <span class="auth-dialog__kicker">${kickerFor(state)}</span>
       <h2 class="auth-dialog__title" id="auth-dialog-title" tabindex="-1"
-        data-auth-focus-default>${titleFor(state)}</h2>
+        aria-label="${attribute(titleLabel(state))}"
+        data-auth-focus-default>${titleMarkup(state)}</h2>
+      <p class="auth-dialog__copy">${copyFor(state)}</p>
       <button type="button" class="auth-dialog__close" data-auth-action="close"
         data-auth-key="close" aria-label="${attribute(DIALOG_COPY.close)}">&times;</button>
     </div>
     <p class="auth-dialog__error" data-auth-error role="alert" hidden></p>
-    <div class="auth-dialog__body">${bodyFor(state)}</div>`;
+    <div class="auth-dialog__body">${bodyFor(state, deviceEntries)}</div>`;
 }
 
 /**
  * Create the shared dialog. `open` is only ever called from a user action.
  *
  * @param {any} session a createAuthSession result
+ * @param {{getDeviceEntries?: () => number}} [deps]
  * @returns {{open: (options?: any) => boolean, close: () => void,
  *   render: (snapshot?: any) => void, destroy: () => void}}
  */
-export function createAuthDialog(session) {
+export function createAuthDialog(session, deps = {}) {
   if (typeof document === 'undefined') {
     throw new Error('createAuthDialog needs a browser document.');
   }
+
+  const getDeviceEntries = deps && typeof deps.getDeviceEntries === 'function'
+    ? deps.getDeviceEntries
+    : () => 0;
 
   /** @type {any} */
   let state = initialDialogState();
@@ -267,7 +356,6 @@ export function createAuthDialog(session) {
 
   const dialog = document.createElement('dialog');
   dialog.className = 'auth-dialog';
-  dialog.setAttribute('aria-labelledby', 'auth-dialog-title');
   dialog.setAttribute('aria-modal', 'true');
   document.body.appendChild(dialog);
 
@@ -321,8 +409,18 @@ export function createAuthDialog(session) {
     return formValues;
   }
 
+  /** @returns {number} */
+  function readDeviceEntries() {
+    try {
+      return Math.max(0, Math.floor(Number(getDeviceEntries()) || 0));
+    } catch {
+      return 0;
+    }
+  }
+
   function renderFromState() {
     if (state.mode === 'closed') {
+      delete dialog.dataset.mode;
       if (dialog.open) dialog.close();
       dialog.innerHTML = '';
       return;
@@ -331,7 +429,9 @@ export function createAuthDialog(session) {
     const key = active instanceof HTMLElement ? active.getAttribute('data-auth-key') : null;
     if (dialog.open) readFormValues();
 
-    dialog.innerHTML = markup(state);
+    dialog.dataset.mode = state.mode;
+    dialog.setAttribute('aria-label', titleLabel(state));
+    dialog.innerHTML = markup(state, readDeviceEntries());
 
     const error = /** @type {HTMLElement|null} */ (dialog.querySelector('[data-auth-error]'));
     if (error) {

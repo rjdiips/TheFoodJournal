@@ -1512,7 +1512,7 @@ async function startAuth(){
      the CDN or config is missing, so anonymous startup still completes. */
   await session.start();
 
-  const dialog=createAuthDialog(session);
+  const dialog=createAuthDialog(session,{getDeviceEntries:()=>data.entries.length});
   const mount=mountFoodJournalAuth({
     session,dialog,
     onDocument:onAuthDocument,
