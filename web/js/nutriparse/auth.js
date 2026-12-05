@@ -96,6 +96,14 @@ export function mountComposeAuth({ session, dialog, onDocument, onRender, onErro
     trigger.setAttribute('aria-expanded', 'false');
   }
 
+  /** A click anywhere outside the account entry closes the open menu. */
+  function handleOutsideClick(event) {
+    if (!menuOpen) return;
+    if (slot && event.target && slot.contains(event.target)) return;
+    closeMenu();
+  }
+  doc.addEventListener('click', handleOutsideClick);
+
   /** @param {any} snap */
   function paint(snap) {
     const view = accountViewModel(snap);
@@ -196,6 +204,7 @@ export function mountComposeAuth({ session, dialog, onDocument, onRender, onErro
       if (destroyed) return;
       destroyed = true;
       closeMenu();
+      doc.removeEventListener('click', handleOutsideClick);
       try { unsubscribe(); } catch { /* already gone */ }
       if (slot) slot.replaceChildren();
     },

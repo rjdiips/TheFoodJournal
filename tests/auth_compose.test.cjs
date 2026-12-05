@@ -62,6 +62,12 @@ function fakeElement(tag) {
     replaceChildren(...nodes) {
       this.children = nodes.slice();
     },
+    contains(node) {
+      if (node === this) return true;
+      return this.children.some((child) => (
+        child && typeof child.contains === 'function' ? child.contains(node) : child === node
+      ));
+    },
     setAttribute(name, value) {
       this.attributes[name] = String(value);
     },
@@ -81,10 +87,23 @@ function fakeElement(tag) {
 
 function fakeDocument() {
   const byId = new Map([['authSlot', fakeElement('div')]]);
+  const listeners = {};
   return {
     getElementById: (id) => byId.get(id) || null,
     createElement: (tag) => fakeElement(tag),
     byId,
+    addEventListener(type, handler) {
+      (listeners[type] ||= []).push(handler);
+    },
+    removeEventListener(type, handler) {
+      const list = listeners[type] || [];
+      const index = list.indexOf(handler);
+      if (index >= 0) list.splice(index, 1);
+    },
+    dispatch(type, event = {}) {
+      for (const handler of (listeners[type] || []).slice()) handler(event);
+    },
+    listenerCount: (type) => (listeners[type] || []).length,
   };
 }
 
@@ -379,6 +398,38 @@ test('clicking Sign in opens the dialog; the Synced trigger toggles the menu', a
     assert.equal(menu.hidden, true);
 
     mount.destroy();
+  });
+});
+
+test('clicking outside the account menu closes it', async () => {
+  const { mountComposeAuth } = await loadComposeAuth();
+
+  withDocument((doc) => {
+    const session = fakeSession(snapshot('authenticated', {
+      user: { uid: 'u1', email: 'a@b.co', displayName: 'Rajdeep Sen' },
+      document: { calorie_goal: 2000, entries: [] },
+    }));
+    const mount = mountWith(mountComposeAuth, session, fakeDialog(), recorder());
+    mount.render();
+
+    const slot = doc.getElementById('authSlot');
+    const trigger = slot.children[0];
+    const menu = slot.children[1];
+    const avatar = trigger.children[0];
+    assert.equal(avatar.textContent, 'RS');
+
+    trigger.dispatch('click');
+    assert.equal(menu.hidden, false);
+    // A click that bubbles from inside the account entry must keep it open.
+    doc.dispatch('click', { target: trigger });
+    assert.equal(menu.hidden, false);
+
+    doc.dispatch('click', { target: fakeElement('p') });
+    assert.equal(menu.hidden, true);
+    assert.equal(trigger.getAttribute('aria-expanded'), 'false');
+
+    mount.destroy();
+    assert.equal(doc.listenerCount('click'), 0, 'destroy removes the document listener');
   });
 });
 

@@ -73,6 +73,14 @@ export function mountFoodJournalAuth({ session, dialog, onDocument, onRender, on
     trigger.setAttribute('aria-expanded', 'false');
   }
 
+  /** A click anywhere outside the account entry closes the open menu. */
+  function handleOutsideClick(event) {
+    if (!menuOpen) return;
+    if (slot && event.target && slot.contains(event.target)) return;
+    closeMenu();
+  }
+  doc.addEventListener('click', handleOutsideClick);
+
   /** @param {any} snap */
   function paint(snap) {
     const view = accountViewModel(snap);
@@ -184,6 +192,7 @@ export function mountFoodJournalAuth({ session, dialog, onDocument, onRender, on
       if (destroyed) return;
       destroyed = true;
       closeMenu();
+      doc.removeEventListener('click', handleOutsideClick);
       try { unsubscribe(); } catch { /* already gone */ }
       if (slot) slot.replaceChildren();
     },

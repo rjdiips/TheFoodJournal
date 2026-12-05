@@ -28,8 +28,10 @@ function accountName(user) {
 
 /** @param {string} name @returns {string} */
 function initialOf(name) {
-  const characters = Array.from(name.trim());
-  return characters.length ? characters[0].toUpperCase() : 'A';
+  const words = name.trim().split(/\s+/).filter(Boolean);
+  const initials = words.slice(0, 2)
+    .map((word) => Array.from(word)[0].toUpperCase());
+  return initials.length ? initials.join('') : 'A';
 }
 
 /**
