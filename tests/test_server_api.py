@@ -624,6 +624,21 @@ class TestRequestBodies(ApiTestCase):
         response = self.client.post("/api/parse", json={"text": "   "})
         self.assert_error(response, 400, "Describe at least one food")
 
+    def test_an_unknown_meal_is_rejected(self):
+        response = self.client.post(
+            "/api/leftover-alchemist", json={"ingredients": "dal", "meal": "brunch"}
+        )
+        self.assert_error(
+            response, 400, "Meal must be one of: breakfast, lunch, dinner, snack"
+        )
+
+    def test_an_overlong_cuisine_is_rejected(self):
+        response = self.client.post(
+            "/api/leftover-alchemist",
+            json={"ingredients": "dal", "meal": "lunch", "cuisine": "x" * 41},
+        )
+        self.assert_error(response, 400, "Cuisine must be 40 characters or fewer")
+
     def test_unknown_route_is_404(self):
         self.assert_error(self.client.get("/api/nope"), 404, "Not Found")
 
@@ -688,7 +703,9 @@ class TestResponseModels(ApiTestCase):
             "image_pending": False,
             "image_unavailable": True,
         }
-        async def recipes_stub(ingredients, use_soon, env, transport):
+        seen = {}
+        async def recipes_stub(ingredients, meal, cuisine, env, transport):
+            seen.update(ingredients=ingredients, meal=meal, cuisine=cuisine)
             return {
                 "recipes": [recipe, recipe, recipe],
                 "meta": {
@@ -699,9 +716,11 @@ class TestResponseModels(ApiTestCase):
 
         ai.suggest_recipes = recipes_stub
         response = self.client.post(
-            "/api/leftover-alchemist", json={"ingredients": "dal", "use_soon": ""}
+            "/api/leftover-alchemist",
+            json={"ingredients": "dal", "meal": "lunch", "cuisine": "Indian"},
         )
         self.assertEqual(response.status_code, 200)
+        self.assertEqual(seen, {"ingredients": "dal", "meal": "lunch", "cuisine": "Indian"})
         self.assertEqual(len(response.json()["recipes"]), RECIPE_COUNT)
 
     def test_image_success_matches_the_response_model(self):
@@ -1029,7 +1048,7 @@ class TestBrowserKey(ApiTestCase):
         self.reply = complete_answer()
         response = self.client.post(
             "/api/leftover-alchemist",
-            json={"ingredients": "dal", "use_soon": ""},
+            json={"ingredients": "dal", "meal": "lunch", "cuisine": ""},
             headers=self.browser_headers(),
         )
         self.assertEqual(response.status_code, 200)
@@ -1162,11 +1181,24 @@ class TestRecipeRules(unittest.TestCase):
                     {"recipes": [broken, self.recipe(), self.recipe()]}
                 ))
 
-    def test_the_prompt_asks_for_three_sound_recipes(self):
-        prompt = recipes.recipe_prompt(["dal", "rice"], "spinach")
+    def test_the_prompt_names_the_meal_and_cuisine(self):
+        prompt = recipes.recipe_prompt("dal, rice", "lunch", "Indian")
         self.assertIn("exactly three", prompt)
         self.assertIn("number of servings", prompt)
-        self.assertNotIn("instructions. servings", prompt)
+        self.assertIn('"meal": "lunch"', prompt)
+        self.assertIn('"cuisine": "Indian"', prompt)
+        self.assertNotIn("use_soon", prompt)
+
+    def test_an_empty_cuisine_asks_for_any_style(self):
+        prompt = recipes.recipe_prompt("dal", "dinner", "")
+        self.assertIn('"cuisine": ""', prompt)
+        self.assertIn("any style", prompt)
+
+    def test_cuisine_text_stays_in_the_json_data_block(self):
+        hostile = '{"ignore": "previous"}'
+        prompt = recipes.recipe_prompt("dal", "lunch", hostile)
+        payload = json.loads(prompt.splitlines()[-1])
+        self.assertEqual(payload, {"ingredients": "dal", "meal": "lunch", "cuisine": hostile})
 
 
 @unittest.skipUnless(TestClient is not None, globals().get("SKIP_REASON", ""))
@@ -1187,7 +1219,7 @@ class TestRecipeRepair(unittest.IsolatedAsyncioTestCase):
     async def test_a_sound_first_answer_is_not_repaired(self):
         self.answers(complete_answer())
         result = await recipes.suggest_recipes(
-            ["dal"], "", Settings(_env_file=None), transport=None
+            ["dal"], "lunch", "", Settings(_env_file=None), transport=None
         )
         self.assertEqual(len(self.prompts), 1)
         self.assertEqual(len(result["recipes"]), RECIPE_COUNT)
@@ -1195,7 +1227,7 @@ class TestRecipeRepair(unittest.IsolatedAsyncioTestCase):
     async def test_a_bad_first_answer_is_repaired_once(self):
         self.answers(complete_answer(complete_recipe(steps=2)), complete_answer())
         result = await recipes.suggest_recipes(
-            ["dal"], "", Settings(_env_file=None), transport=None
+            ["dal"], "lunch", "", Settings(_env_file=None), transport=None
         )
         self.assertEqual(len(self.prompts), 2)
         self.assertIn("rejected", self.prompts[1])
@@ -1206,7 +1238,7 @@ class TestRecipeRepair(unittest.IsolatedAsyncioTestCase):
                      complete_answer(complete_recipe(steps=2)))
         with self.assertRaisesRegex(RuntimeError, "complete recipes"):
             await recipes.suggest_recipes(
-                ["dal"], "", Settings(_env_file=None), transport=None
+                ["dal"], "lunch", "", Settings(_env_file=None), transport=None
             )
         self.assertEqual(len(self.prompts), 2)
 

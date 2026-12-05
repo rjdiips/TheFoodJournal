@@ -11,6 +11,8 @@ from ..schemas import ApiError, ParseRequest, ParseResponse, RecipeRequest, Reci
 
 router = APIRouter(prefix="/api", tags=["ai"])
 
+_MEALS = ("breakfast", "lunch", "dinner", "snack")
+
 _AI_ERRORS = {
     400: {"model": ApiError},
     401: {"model": ApiError},
@@ -60,15 +62,20 @@ async def leftover_alchemist(
     transport: ProviderTransport = Depends(http_transport),
 ):
     ingredients = payload.ingredients.strip()
-    use_soon = payload.use_soon.strip()
+    meal = payload.meal.strip().lower()
+    cuisine = payload.cuisine.strip()
     if not ingredients:
         raise HTTPException(400, "List at least one ingredient")
-    if len(ingredients) > MAX_TEXT_LENGTH or len(use_soon) > MAX_TEXT_LENGTH:
-        raise HTTPException(400, "Ingredients and note must be 500 characters or fewer")
+    if meal and meal not in _MEALS:
+        raise HTTPException(400, "Meal must be one of: breakfast, lunch, dinner, snack")
+    if len(ingredients) > MAX_TEXT_LENGTH:
+        raise HTTPException(400, "Ingredients must be 500 characters or fewer")
+    if len(cuisine) > 40:
+        raise HTTPException(400, "Cuisine must be 40 characters or fewer")
 
     return await run_ai_feature(
         "leftover_alchemist",
-        lambda: suggest_recipes(ingredients, use_soon, settings, transport),
+        lambda: suggest_recipes(ingredients, meal, cuisine, settings, transport),
         settings,
         request,
     )

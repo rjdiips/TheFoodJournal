@@ -29,7 +29,7 @@ async def request_ai(prompt, settings, system_prompt, transport: ProviderTranspo
     )
 
 
-def recipe_prompt(ingredients, use_soon):
+def recipe_prompt(ingredients, meal, cuisine):
     return (
         "Create exactly three practical, distinct recipes using the user's ingredients. "
         "Other ordinary pantry staples may be suggested but identify them separately. "
@@ -40,10 +40,15 @@ def recipe_prompt(ingredients, use_soon):
         "Do not use filler, jokes, or a single summary sentence as the instructions. "
         "For each recipe, give the number of servings and approximate per-serving "
         "calories/protein/carbs/fat. "
+        "Favour dishes that suit the meal named in the data. When a cuisine is named, "
+        "keep the dishes within it; when it is empty, any style is welcome. "
         'Return JSON only: {"recipes":[{"title":string,"description":string,"ingredients_used":[string],'
         '"pantry_extras":[string],"steps":[string],"servings":number,"nutrition":{"calories":number,'
         '"protein":number,"carbs":number,"fat":number}}]}.\n'
-        + json.dumps({"ingredients": ingredients, "use_soon": use_soon}, ensure_ascii=False)
+        + json.dumps(
+            {"ingredients": ingredients, "meal": meal, "cuisine": cuisine},
+            ensure_ascii=False,
+        )
     )
 
 
@@ -77,8 +82,8 @@ def recipe_shortcomings(result):
     return None
 
 
-async def suggest_recipes(ingredients, use_soon, settings, transport: ProviderTransport):
-    prompt = recipe_prompt(ingredients, use_soon)
+async def suggest_recipes(ingredients, meal, cuisine, settings, transport: ProviderTransport):
+    prompt = recipe_prompt(ingredients, meal, cuisine)
     meta = {}
     system_prompt = SYSTEM_PROMPT
     result = await request_ai(prompt, settings, system_prompt, transport, meta=meta)

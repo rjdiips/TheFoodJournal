@@ -124,7 +124,8 @@ class ParseRequest(BaseModel):
 
 class RecipeRequest(BaseModel):
     ingredients: str = ""
-    use_soon: str = ""
+    meal: str = ""
+    cuisine: str = ""
 
 
 class ImageRequest(BaseModel):
