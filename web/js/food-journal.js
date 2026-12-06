@@ -118,14 +118,14 @@ async function parseMealText(text){
   }finally{ clearTimeout(tid); }
 }
 
-async function conjureRecipes(ingredients, useSoon){
+async function conjureRecipes(ingredients, meal, cuisine){
   await timeoutReady;
   const ctrl=new AbortController();
   const tid=setTimeout(()=>ctrl.abort(),waitMillis('cook'));
   try{
     const resp=await fetch('/api/leftover-alchemist',{
       method:'POST', headers:{'Content-Type':'application/json',...aiHeaders()},
-      body:JSON.stringify({ingredients, use_soon:useSoon}), signal:ctrl.signal
+      body:JSON.stringify({ingredients, meal, cuisine}), signal:ctrl.signal
     });
     if(!resp.ok){
       const err=await resp.json().catch(()=>({error:'Request failed'}));
@@ -321,7 +321,8 @@ function glideTo(target){
 
 document.getElementById('conjureBtn').addEventListener('click',async()=>{
   const ingredients=/** @type {HTMLTextAreaElement} */ (document.getElementById('alchemistIngredients')).value.trim();
-  const useSoon=/** @type {HTMLInputElement} */ (document.getElementById('alchemistUseSoon')).value.trim();
+  const meal=alchemistMealGroup.meal();
+  const cuisine=/** @type {HTMLSelectElement} */ (document.getElementById('alchemistCuisine')).value;
   const btn=/** @type {HTMLButtonElement} */ (document.getElementById('conjureBtn'));
   const status=document.getElementById('alchemistStatus');
   const results=document.getElementById('recipeResults');
@@ -335,7 +336,7 @@ document.getElementById('conjureBtn').addEventListener('click',async()=>{
   results.replaceChildren();
   results.setAttribute('aria-busy','true');
   try{
-    const result=await conjureRecipes(ingredients,useSoon);
+    const result=await conjureRecipes(ingredients,meal,cuisine);
     if(!Array.isArray(result.recipes)||result.recipes.length===0) throw new Error('The fridge came back empty. Try again?');
     renderRecipes(result.recipes);
     showRecipeCall(result);
@@ -973,8 +974,7 @@ async function saveParsed(){
     return;
   }
 
-  const activeMeal=/** @type {HTMLElement | null} */ (document.querySelector('.meal-chip.active'));
-  const meal=activeMeal?activeMeal.dataset.meal:'breakfast';
+  const meal=logMealGroup.meal();
   let dateStr=/** @type {HTMLInputElement} */ (document.getElementById('date')).value;
   if(!dateStr) dateStr=today();
 
@@ -1143,11 +1143,7 @@ function editEntry(id){
   const entry=data.entries.find(e=>String(e.id)===String(id));
   if(!entry) return;
   activateTab('add');
-  /** @type {NodeListOf<HTMLElement>} */ (document.querySelectorAll('.meal-chip')).forEach(c=>{
-    const on=c.dataset.meal===entry.meal;
-    c.classList.toggle('active',on);
-    c.setAttribute('aria-pressed',String(on));
-  });
+  logMealGroup.set(entry.meal);
   /** @type {HTMLInputElement} */ (document.getElementById('date')).value=entry.date||today();
   /** @type {HTMLTextAreaElement} */ (document.getElementById('mealText')).value=entry.name;
   updateMealCount();
@@ -1337,17 +1333,33 @@ document.getElementById('saveGoal').addEventListener('click', async ()=>{
   /** @type {HTMLInputElement} */ (document.getElementById('goalInput')).focus();
 }));
 
-/** @type {NodeListOf<HTMLElement>} */ (document.querySelectorAll('.meal-chip')).forEach(c=>{
-  c.classList.toggle('active', c.dataset.meal==='breakfast');
-  c.setAttribute('aria-pressed', String(c.dataset.meal==='breakfast'));
-  c.addEventListener('click',()=>{
-    /** @type {NodeListOf<HTMLElement>} */ (document.querySelectorAll('.meal-chip')).forEach(x=>{
-      const active=(x===c);
-      x.classList.toggle('active', active);
-      x.setAttribute('aria-pressed', String(active));
-    });
+/* Each panel keeps its own meal choice. The Create group starts on today's
+   Log choice so the two agree, then they move independently. */
+function bindMealGroup(root, onChange){
+  const chips=/** @type {HTMLElement[]} */ (Array.from(root.querySelectorAll('.meal-chip')));
+  const set=(meal)=>chips.forEach(chip=>{
+    const on=chip.dataset.meal===meal;
+    chip.classList.toggle('active',on);
+    chip.setAttribute('aria-pressed',String(on));
   });
-});
+  chips.forEach(chip=>chip.addEventListener('click',()=>{
+    set(chip.dataset.meal);
+    if(onChange) onChange(chip.dataset.meal);
+  }));
+  /** @type {HTMLElement | null} */
+  const logActive=document.querySelector('#panel-add .meal-chip.active');
+  set((logActive&&logActive.dataset.meal)||'breakfast');
+  return {
+    set,
+    meal:()=>{
+      const active=chips.find(chip=>chip.classList.contains('active'));
+      return (active&&active.dataset.meal)||'breakfast';
+    },
+  };
+}
+
+const logMealGroup=bindMealGroup(/** @type {HTMLElement} */ (document.getElementById('panel-add')));
+const alchemistMealGroup=bindMealGroup(/** @type {HTMLElement} */ (document.getElementById('alchemistMeals')));
 
 function render(){ renderEntries(); renderSummary(); renderGoal(); }
 

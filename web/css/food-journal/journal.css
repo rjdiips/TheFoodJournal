@@ -82,3 +82,28 @@
 .a-alch__results > .recipe-grid:not(:empty) { margin-top: 38px; }
 .a-alch__results .a-section__head { margin-bottom: 16px; }
 
+/* The Create panel's meal group and cuisine select sit side by side. */
+.a-alch__prefs {
+  display: grid;
+  grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr);
+  gap: 16px;
+  align-items: end;
+  margin-top: 24px;
+}
+.a-alch__prefs .a-meals { margin-top: 0; }
+.a-alch__cuisine select {
+  width: 100%;
+  min-height: 38px;
+  padding: 8px 32px 8px 12px;
+  border: 1px solid var(--line-2);
+  border-radius: 999px;
+  background: var(--cream);
+  color: var(--ink);
+  font-family: var(--sans);
+  font-size: 10.5px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.a-alch__cuisine select:hover { border-color: var(--ink); }
+@media (max-width: 560px) { .a-alch__prefs { grid-template-columns: 1fr; } }
+
