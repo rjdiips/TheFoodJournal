@@ -70,6 +70,18 @@ class TestComposeModuleGraph(unittest.TestCase):
         for name in ("read", "addEntries", "updateEntries", "removeEntry", "setGoal", "claimBrowserEntries"):
             self.assertRegex(store, rf"export\s+(?:const|async function|function)\s+{name}\b")
 
+    def test_compose_has_no_use_soon_leftovers(self):
+        page = (WEB_DIR / "pages" / "nutriparse.html").read_text(encoding="utf-8")
+        entry = (WEB_DIR / "js" / "nutriparse.js").read_text(encoding="utf-8")
+        request = (WEB_DIR / "js" / "nutriparse" / "request.js").read_text(encoding="utf-8")
+        styles = (WEB_DIR / "css" / "nutriparse" / "compose.css").read_text(encoding="utf-8")
+
+        for source in (page, entry, request):
+            with self.subTest():
+                self.assertNotIn("useSoon", source)
+                self.assertNotIn("use_soon", source)
+        self.assertNotIn("field--soon", styles)
+
     def test_compose_feature_modules_do_not_reach_for_globals(self):
         modules = [WEB_DIR / "js" / "nutriparse.js", *(WEB_DIR / "js" / "nutriparse").glob("*.js")]
         for module in modules:

@@ -178,6 +178,8 @@ let recipeCallRun=0;
 /** @type {Array<{recipe: any, servings: number}>} */
 let recipeCards=[];
 let recipeBatchCuisine='';
+/* Cards whose add request is in flight; the stepper stays still for those. */
+const addingCards=new Set();
 
 function renderRecipes(recipes, cuisine){
   recipeCards=recipes.map(recipe=>({recipe,servings:1}));
@@ -271,13 +273,16 @@ function renderRecipes(recipes, cuisine){
     fact(Math.round(n.fat)+'g', 'fat');
     nutrition.appendChild(facts);
     const stepper=document.createElement('div'); stepper.className='a-servings';
-    addText(stepper,'span','Servings eaten','a-servings__label');
+    const servingsLabel=addText(stepper,'span','Servings eaten','a-servings__label');
+    servingsLabel.id='servingsLabel-'+index;
     const step=document.createElement('div'); step.className='a-step';
     const minus=/** @type {HTMLButtonElement} */ (addText(step,'button','−'));
     minus.type='button';
     minus.setAttribute('aria-label','One half serving fewer');
     const output=/** @type {HTMLOutputElement} */ (addText(step,'output',RecipeLog.servingLabel(1)));
     output.dataset.servingsOutput='';
+    output.setAttribute('aria-labelledby',servingsLabel.id);
+    output.setAttribute('aria-live','polite');
     const plus=/** @type {HTMLButtonElement} */ (addText(step,'button','+'));
     plus.type='button';
     plus.setAttribute('aria-label','One half serving more');
@@ -286,6 +291,7 @@ function renderRecipes(recipes, cuisine){
     total.dataset.servingsTotal='';
     nutrition.append(stepper, total);
     const stepBy=(delta)=>{
+      if(addingCards.has(index)) return;
       recipeCards[index].servings=RecipeLog.clampServings(recipeCards[index].servings+delta);
       refreshRecipeCards();
     };
@@ -341,9 +347,10 @@ function recipeAddLabel(index){
 
 function refreshRecipeCards(){
   if(recipeCards.length===0) return;
-  /** @type {NodeListOf<HTMLElement>} */ (document.querySelectorAll('[data-recipe-add]')).forEach(btn=>{
+  /** @type {NodeListOf<HTMLButtonElement>} */ (document.querySelectorAll('[data-recipe-add]')).forEach(btn=>{
     const index=Number(btn.dataset.recipeAdd);
     if(!recipeCards[index]) return;
+    if(btn.disabled) return; /* keep "Adding…" while the request is in flight */
     btn.textContent=recipeAddLabel(index);
   });
   /** @type {NodeListOf<HTMLElement>} */ (document.querySelectorAll('.recipe-card')).forEach(card=>{
@@ -365,22 +372,32 @@ async function addRecipeToJournal(index, btn){
   if(!card || btn.disabled) return;
   const before=new Set(data.entries.map(entry=>String(entry.id)));
   const servings=card.servings;
+  /* Capture the meal before the await so the row and the undo copy agree even
+     if the chips move while the request is in flight. */
+  const meal=alchemistMealGroup.meal();
+  addingCards.add(index);
   btn.disabled=true;
   btn.textContent='Adding…';
+  const cardEl=/** @type {HTMLElement|null} */ (document.querySelector('.recipe-card[data-index="'+index+'"]'));
+  const stepButtons=cardEl
+    ? Array.from(cardEl.querySelectorAll('.a-step button')).map(node=>/** @type {HTMLButtonElement} */ (node))
+    : [];
+  stepButtons.forEach(button=>{ button.disabled=true; });
   try{
     const doc=await addEntries([
-      RecipeLog.entryFromRecipe(card.recipe,servings,alchemistMealGroup.meal(),today()),
+      RecipeLog.entryFromRecipe(card.recipe,servings,meal,today()),
     ]);
     applyData(doc);
     render();
     const added=doc.entries.filter(entry=>!before.has(String(entry.id)));
     if(added.length===1){
-      offerUndo(added[0],'remove',
-        '“'+card.recipe.title+'” to '+alchemistMealGroup.meal());
+      offerUndo(added[0],'remove','“'+card.recipe.title+'” to '+meal);
     }
   }catch(error){
     toast('That didn’t add. '+error.message,'error');
   }finally{
+    addingCards.delete(index);
+    stepButtons.forEach(button=>{ button.disabled=false; });
     btn.disabled=false;
     if(recipeCards[index]) btn.textContent=recipeAddLabel(index);
   }
@@ -423,6 +440,8 @@ document.getElementById('conjureBtn').addEventListener('click',async()=>{
   }catch(e){
     results.replaceChildren();
     results.removeAttribute('aria-busy');
+    /* The cards are gone; do not let a stale batch keep the cuisine notice alive. */
+    recipeCards=[];
     status.textContent=e.name==='AbortError'?'That took too long — the ideas may still be coming. Give it another go.':'That didn’t work — '+e.message;
   }finally{ btn.disabled=false; btn.textContent='Create a meal'; }
 });
@@ -437,8 +456,9 @@ function toast(msg,kind='success'){
   toastTid=setTimeout(()=>{ t.classList.remove('show'); }, 2500);
 }
 
-/* Deleting is immediate; the bar offers six seconds to put the entry back.
-   Undo re-adds the entry through the server, so it returns with a new id. */
+/* The bar offers six seconds to reverse the last write.
+   Delete-undo re-adds the entry through the server, so it returns with a new id.
+   Add-undo removes the row the recipe just created. */
 let undoTid=0;
 let undoEntry=null;
 let undoKind='restore';
@@ -1452,12 +1472,21 @@ const alchemistMealGroup=bindMealGroup(
   ()=>refreshRecipeCards()
 );
 
-/** @type {HTMLSelectElement} */ (document.getElementById('alchemistCuisine')).addEventListener('change',event=>{
-  const value=/** @type {HTMLSelectElement} */ (event.target).value;
-  if(recipeCards.length>0 && value!==recipeBatchCuisine){
-    document.getElementById('alchemistStatus').textContent=
-      'Cuisine changed to '+value+'. Press Create a meal for a new batch.';
+const cuisineSelect=/** @type {HTMLSelectElement} */ (document.getElementById('alchemistCuisine'));
+function cuisineName(value){
+  const option=Array.from(cuisineSelect.options).find(item=>item.value===value);
+  const label=option&&option.textContent?option.textContent.trim():'';
+  return label||value||'Any cuisine';
+}
+cuisineSelect.addEventListener('change',()=>{
+  if(recipeCards.length===0) return;
+  const status=document.getElementById('alchemistStatus');
+  if(cuisineSelect.value===recipeBatchCuisine){
+    status.textContent='Three ideas, freshly invented. Nutrition is an estimate.';
+    return;
   }
+  status.textContent='Cuisine changed to '+cuisineName(cuisineSelect.value)
+    +'. Press Create a meal for a new batch.';
 });
 
 function render(){ renderEntries(); renderSummary(); renderGoal(); }

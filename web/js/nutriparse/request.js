@@ -83,7 +83,7 @@ async function submit() {
 
   try {
     const body = mode === 'cook'
-      ? { ingredients: text, use_soon: el.useSoon.value.trim() }
+      ? { ingredients: text }
       : { text };
 
     const response = await fetch(mode === 'cook' ? COOK_ENDPOINT : PARSE_ENDPOINT, {

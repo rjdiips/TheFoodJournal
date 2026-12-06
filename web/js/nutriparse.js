@@ -20,8 +20,6 @@ export const el = {
   hintVerb: document.getElementById('hintVerb'),
   label: document.getElementById('composeLabel'),
   sub: document.getElementById('composeSub'),
-  useSoonWrap: document.getElementById('useSoonWrap'),
-  useSoon: /** @type {HTMLInputElement} */ (document.getElementById('useSoon')),
   status: document.getElementById('status'),
   configNotice: document.getElementById('configNotice'),
   configNoticeMsg: document.getElementById('configNoticeMsg'),
@@ -228,7 +226,6 @@ export function setMode(mode) {
   el.emptyText.textContent = copy.emptyText;
   if (!state.busy) el.parse.textContent = copy.cta;
 
-  el.useSoonWrap.hidden = mode !== 'cook';
   syncPanels();
 }
 

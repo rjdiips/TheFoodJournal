@@ -30,6 +30,16 @@ test('servings snap to half steps and clamp between 0.5 and 6', () => {
   assert.equal(Log.clampServings(Number.NaN), 1);
 });
 
+test('repeated half steps cannot pass the floor or ceiling', () => {
+  let up = 1;
+  for (let i = 0; i < 20; i += 1) up = Log.clampServings(up + 0.5);
+  assert.equal(up, 6);
+
+  let down = 1;
+  for (let i = 0; i < 20; i += 1) down = Log.clampServings(down - 0.5);
+  assert.equal(down, 0.5);
+});
+
 test('an entry scales calories and macros from per-serving values', () => {
   const recipe = {
     title: 'Dal',
