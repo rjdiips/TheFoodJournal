@@ -2,6 +2,7 @@
    config client as Compose, so neither page relies on the classic globals. */
 
 import { Config } from './config-module.js';
+import { RecipeLog } from './recipe-log-module.js';
 import { aiHeaders, mountKeySettings, needsKey, reportKeyFailure, setFreeTriesLeft, showKeyProblem } from './openrouter-key.js';
 import {
   read, addEntries, updateEntries, removeEntry, setGoal, claimBrowserEntries,
@@ -172,7 +173,15 @@ let recipeImageQueue=Promise.resolve();
 let recipeImageRuns=null;
 let recipeCallRun=0;
 
-function renderRecipes(recipes){
+/* The batch currently on screen: each recipe with the servings chosen for it,
+   and the cuisine it was requested with. Repaints read this; nothing refetches. */
+/** @type {Array<{recipe: any, servings: number}>} */
+let recipeCards=[];
+let recipeBatchCuisine='';
+
+function renderRecipes(recipes, cuisine){
+  recipeCards=recipes.map(recipe=>({recipe,servings:1}));
+  recipeBatchCuisine=cuisine||'';
   const results=document.getElementById('recipeResults');
   results.replaceChildren();
   const runId=recipeCallRun;
@@ -181,7 +190,7 @@ function renderRecipes(recipes){
     : null);
   const imageJobs=[];
   recipes.forEach((recipe,index)=>{
-    const card=document.createElement('article'); card.className='recipe-card';
+    const card=document.createElement('article'); card.className='recipe-card'; card.dataset.index=String(index);
 
     /* With image generation off there is no photo to wait for and no plate to
        stand in: the card has no media column at all, so the recipe and its
@@ -217,7 +226,7 @@ function renderRecipes(recipes){
 
     const body=document.createElement('div'); body.className='recipe-body';
     const topline=document.createElement('div'); topline.className='recipe-topline';
-    const kicker=addText(topline,'span','Recipe '+String(index+1).padStart(2,'0'),'recipe-kicker');
+    const kicker=addText(topline,'span',(cuisine ? cuisine+' · ' : '')+'Recipe '+String(index+1).padStart(2,'0'),'recipe-kicker');
     kicker.setAttribute('aria-hidden','true');
     addText(topline,'span','Serves '+recipe.servings,'recipe-serving');
     body.appendChild(topline);
@@ -261,19 +270,32 @@ function renderRecipes(recipes){
     fact(Math.round(n.carbs)+'g', 'carbs');
     fact(Math.round(n.fat)+'g', 'fat');
     nutrition.appendChild(facts);
+    const stepper=document.createElement('div'); stepper.className='a-servings';
+    addText(stepper,'span','Servings eaten','a-servings__label');
+    const step=document.createElement('div'); step.className='a-step';
+    const minus=/** @type {HTMLButtonElement} */ (addText(step,'button','−'));
+    minus.type='button';
+    minus.setAttribute('aria-label','One half serving fewer');
+    const output=/** @type {HTMLOutputElement} */ (addText(step,'output',RecipeLog.servingLabel(1)));
+    output.dataset.servingsOutput='';
+    const plus=/** @type {HTMLButtonElement} */ (addText(step,'button','+'));
+    plus.type='button';
+    plus.setAttribute('aria-label','One half serving more');
+    stepper.append(step);
+    const total=document.createElement('p'); total.className='a-servings__total';
+    total.dataset.servingsTotal='';
+    nutrition.append(stepper, total);
+    const stepBy=(delta)=>{
+      recipeCards[index].servings=RecipeLog.clampServings(recipeCards[index].servings+delta);
+      refreshRecipeCards();
+    };
+    minus.addEventListener('click',()=>stepBy(-0.5));
+    plus.addEventListener('click',()=>stepBy(0.5));
     const footer=document.createElement('div'); footer.className='recipe-footer';
-    const btn=addText(footer,'button','Add to tracker →','recipe-add'); btn.type='button';
-    btn.addEventListener('click',()=>{
-      activateTab('add');
-      renderParsed(
-        [{name:recipe.title,portion:'1 serving',calories:n.calories,protein:n.protein,carbs:n.carbs,fat:n.fat}],
-        `Seeded from “${recipe.title}” · 1 serving · review before saving`,
-        'From a recipe'
-      );
-      mealText.value=recipe.title;
-      updateMealCount();
-      toast('Recipe sent to Log a meal for review.','success');
-    });
+    const btn=/** @type {HTMLButtonElement} */ (addText(footer,'button','','recipe-add'));
+    btn.type='button';
+    btn.dataset.recipeAdd=String(index);
+    btn.addEventListener('click',()=>addRecipeToJournal(index,btn));
     aside.appendChild(nutrition);
     aside.appendChild(footer);
     detail.appendChild(instructions);
@@ -282,6 +304,7 @@ function renderRecipes(recipes){
     card.appendChild(body);
     results.appendChild(card);
   });
+  refreshRecipeCards();
   imageJobs.forEach(job=>{
     recipeImageQueue=recipeImageQueue.then(async()=>{
       const {recipe,frame,index}=job;
@@ -311,6 +334,58 @@ function renderRecipes(recipes){
   });
 }
 
+function recipeAddLabel(index){
+  return 'Add '+RecipeLog.servingPhrase(recipeCards[index].servings)
+    +' to '+alchemistMealGroup.meal()+' →';
+}
+
+function refreshRecipeCards(){
+  if(recipeCards.length===0) return;
+  /** @type {NodeListOf<HTMLElement>} */ (document.querySelectorAll('[data-recipe-add]')).forEach(btn=>{
+    const index=Number(btn.dataset.recipeAdd);
+    if(!recipeCards[index]) return;
+    btn.textContent=recipeAddLabel(index);
+  });
+  /** @type {NodeListOf<HTMLElement>} */ (document.querySelectorAll('.recipe-card')).forEach(card=>{
+    const index=Number(card.dataset.index);
+    if(!recipeCards[index]) return;
+    const output=card.querySelector('[data-servings-output]');
+    if(output) output.textContent=RecipeLog.servingLabel(recipeCards[index].servings);
+    const total=card.querySelector('[data-servings-total]');
+    if(total){
+      const n=recipeCards[index].recipe.nutrition;
+      total.textContent='≈ '+fmt(Math.round(n.calories*recipeCards[index].servings))
+        +' kcal for '+RecipeLog.servingPhrase(recipeCards[index].servings);
+    }
+  });
+}
+
+async function addRecipeToJournal(index, btn){
+  const card=recipeCards[index];
+  if(!card || btn.disabled) return;
+  const before=new Set(data.entries.map(entry=>String(entry.id)));
+  const servings=card.servings;
+  btn.disabled=true;
+  btn.textContent='Adding…';
+  try{
+    const doc=await addEntries([
+      RecipeLog.entryFromRecipe(card.recipe,servings,alchemistMealGroup.meal(),today()),
+    ]);
+    applyData(doc);
+    render();
+    const added=doc.entries.filter(entry=>!before.has(String(entry.id)));
+    if(added.length===1){
+      offerUndo(added[0],'remove',
+        '“'+card.recipe.title+'” to '+alchemistMealGroup.meal());
+    }
+  }catch(error){
+    toast('That didn’t add. '+error.message,'error');
+  }finally{
+    btn.disabled=false;
+    if(recipeCards[index]) btn.textContent=recipeAddLabel(index);
+  }
+}
+
 function glideTo(target){
   // Let the browser's native smooth scroller do the work. The old version
   // recalculated layout and called window.scrollTo() on every animation frame,
@@ -338,7 +413,7 @@ document.getElementById('conjureBtn').addEventListener('click',async()=>{
   try{
     const result=await conjureRecipes(ingredients,meal,cuisine);
     if(!Array.isArray(result.recipes)||result.recipes.length===0) throw new Error('The fridge came back empty. Try again?');
-    renderRecipes(result.recipes);
+    renderRecipes(result.recipes, cuisine);
     showRecipeCall(result);
     results.removeAttribute('aria-busy');
     glideTo(results);
@@ -366,16 +441,19 @@ function toast(msg,kind='success'){
    Undo re-adds the entry through the server, so it returns with a new id. */
 let undoTid=0;
 let undoEntry=null;
+let undoKind='restore';
 function hideUndo(){
   clearTimeout(undoTid);
   const bar=document.getElementById('undoBar');
   bar.hidden=true;
   bar.classList.remove('is-running');
 }
-function offerUndo(entry){
+function offerUndo(entry,kind='restore',text){
   const bar=document.getElementById('undoBar');
   undoEntry=entry;
-  document.getElementById('undoName').textContent='“'+String(entry.name||'')+'”';
+  undoKind=kind;
+  document.getElementById('undoVerb').textContent=kind==='remove'?'Added':'Deleted';
+  document.getElementById('undoName').textContent=text||('“'+String(entry.name||'')+'”');
   bar.hidden=false;
   bar.classList.remove('is-running');
   void bar.offsetWidth; /* restart the drain so a second delete starts a fresh six seconds */
@@ -385,9 +463,18 @@ function offerUndo(entry){
 }
 document.getElementById('undoBtn').addEventListener('click',async()=>{
   const entry=undoEntry;
+  const kind=undoKind;
   undoEntry=null;
   hideUndo();
   if(!entry) return;
+  if(kind==='remove'){
+    try{
+      applyData(await removeEntry(entry.id));
+      render();
+      toast('Removed “'+String(entry.name||'')+'”.');
+    }catch(error){ toast('That didn’t remove. '+error.message,'error'); }
+    return;
+  }
   try{
     applyData(await addEntries([{
       name:String(entry.name||''),
@@ -549,6 +636,7 @@ function showCallDetail(meta,payload){
 function clearRecipeCall(){
   recipeCallRun+=1;
   recipeImageRuns=null;
+  recipeCards=[];
   const box=/** @type {HTMLDetailsElement | null} */ (document.getElementById('recipeCallDetails'));
   if(!box) return;
   box.open=false;
@@ -1359,7 +1447,18 @@ function bindMealGroup(root, onChange){
 }
 
 const logMealGroup=bindMealGroup(/** @type {HTMLElement} */ (document.getElementById('panel-add')));
-const alchemistMealGroup=bindMealGroup(/** @type {HTMLElement} */ (document.getElementById('alchemistMeals')));
+const alchemistMealGroup=bindMealGroup(
+  /** @type {HTMLElement} */ (document.getElementById('alchemistMeals')),
+  ()=>refreshRecipeCards()
+);
+
+/** @type {HTMLSelectElement} */ (document.getElementById('alchemistCuisine')).addEventListener('change',event=>{
+  const value=/** @type {HTMLSelectElement} */ (event.target).value;
+  if(recipeCards.length>0 && value!==recipeBatchCuisine){
+    document.getElementById('alchemistStatus').textContent=
+      'Cuisine changed to '+value+'. Press Create a meal for a new batch.';
+  }
+});
 
 function render(){ renderEntries(); renderSummary(); renderGoal(); }
 
