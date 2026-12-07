@@ -343,6 +343,8 @@ test('rendering every status paints the approved label and never opens the dialo
 
       assert.equal(slot.hidden, !view.visible, `${status} slot visibility`);
       assert.equal(label.textContent, view.label || '', `${status} label`);
+      assert.equal(label.hidden, view.menuAvailable, `${status} label hidden`);
+      assert.equal(trigger.children[0].hidden, !view.menuAvailable, `${status} avatar`);
     }
     assert.equal(dialog.calls.length, 0, 'render must never open the dialog');
     mount.destroy();
@@ -368,7 +370,7 @@ test('account menu is built with textContent, never HTML injection', async () =>
   });
 });
 
-test('clicking Sign in opens the dialog; the Synced trigger toggles the menu', async () => {
+test('clicking Sign in opens the dialog; the signed-in avatar toggles the menu', async () => {
   const { mountComposeAuth } = await loadComposeAuth();
 
   withDocument((doc) => {

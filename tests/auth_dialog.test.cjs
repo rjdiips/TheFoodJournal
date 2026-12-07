@@ -267,7 +267,7 @@ test('account view models follow the approved labels for every status', async ()
   }));
   assert.equal(synced.visible, true);
   assert.equal(synced.synced, true);
-  assert.equal(synced.label, 'Synced');
+  assert.equal(synced.label, null, 'signed in, the masthead shows only the initials bubble');
   assert.equal(synced.initial, 'A');
   assert.equal(synced.name, 'Alex');
 });

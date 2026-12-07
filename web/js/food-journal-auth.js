@@ -88,11 +88,14 @@ export function mountFoodJournalAuth({ session, dialog, onDocument, onRender, on
 
     if (slot) slot.hidden = !view.visible;
     // Approved labels: none when disabled; Sign in; Signing in…; Finish
-    // sign-in; Sync unavailable; avatar + Synced only with a read document.
-    label.textContent = view.label || '';
+    // sign-in; Sync unavailable. Signed in, the entry collapses to the
+    // initials bubble alone; the account menu carries the sync state.
+    label.hidden = view.menuAvailable;
+    label.textContent = view.menuAvailable ? '' : (view.label || '');
     avatar.hidden = !view.menuAvailable;
     avatar.textContent = view.menuAvailable ? view.initial : '';
     trigger.className = 'auth-trigger'
+      + (view.menuAvailable ? ' auth-trigger--account' : '')
       + (view.action === 'signin' ? ' auth-trigger--signin' : '')
       + (view.action === 'retry' ? ' auth-trigger--unavailable' : '');
     trigger.setAttribute('aria-label', view.menuAvailable

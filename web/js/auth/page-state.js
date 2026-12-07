@@ -38,9 +38,10 @@ function initialOf(name) {
  * The masthead account entry.
  *
  * Labels: no entry when disabled; Sign in when anonymous; Finish sign-in for
- * an unresolved conflict; Sync unavailable after a failed account read; avatar
- * and Synced only for an authenticated session with a successfully read
- * document. `autoOpenDialog` is false for every startup status.
+ * an unresolved conflict; Sync unavailable after a failed account read; the
+ * initials avatar alone (no text label) for an authenticated session with a
+ * successfully read document. The account menu reports the sync state.
+ * `autoOpenDialog` is false for every startup status.
  *
  * @param {any} snapshot
  */
@@ -82,8 +83,10 @@ export function accountViewModel(snapshot) {
       break;
     case 'authenticated':
       if (hasDocument) {
+        // Signed in: the masthead collapses to the initials bubble, so the
+        // trigger carries no text label. Sync state lives in the account menu.
         action = 'menu';
-        label = 'Synced';
+        label = null;
         synced = true;
       } else {
         // A failed read must never look like a working account journal.

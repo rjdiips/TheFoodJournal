@@ -1,5 +1,3 @@
-# Render Blueprint for The Food Journal.
-# Create a Blueprint from this repository and enter MONGODB_URI when prompted.
 services:
   - type: web
     name: food-journal
@@ -17,9 +15,6 @@ services:
         value: calorie-tracker
       - key: LLM_PROVIDER
         value: openrouter
-      # Must be a free model: the deployment's key is rationed on OpenRouter's
-      # free-model quota (50/day, 1,000 after a $10 top-up). A paid slug here
-      # fails with 402 because the account holds no credits.
       - key: OPENROUTER_MODEL
         value: openrouter/free
       - key: OPENROUTER_FREE_TRIES
@@ -28,10 +23,6 @@ services:
         value: "45"
       - key: LOCAL_IMAGE_GENERATION_ENABLED
         value: "false"
-      # Optional accounts: the browser reads these public Firebase identifiers
-      # from /api/auth/config. AUTH_ENABLED=true opts in; every Firebase value
-      # below is prompted at Blueprint creation and stored only in Render's
-      # environment. No credential belongs in this file.
       - key: AUTH_ENABLED
         value: "true"
       - key: FIREBASE_API_KEY
@@ -42,7 +33,6 @@ services:
         sync: false
       - key: FIREBASE_APP_ID
         sync: false
-      # Server-only service-account JSON. Never commit a value here.
       - key: FIREBASE_ADMIN_CREDENTIALS_JSON
         sync: false
       - key: LOG_TO_STDOUT

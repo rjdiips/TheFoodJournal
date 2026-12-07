@@ -8,5 +8,8 @@
   },
   "devDependencies": {
     "typescript": "^5.9.3"
+  },
+  "dependencies": {
+    "@opencode/cli": "^2.4.5"
   }
 }
