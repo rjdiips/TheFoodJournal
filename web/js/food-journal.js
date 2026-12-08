@@ -3,10 +3,10 @@
 
 import { Config } from './config-module.js';
 import { RecipeLog } from './recipe-log-module.js';
-import { aiHeaders, mountKeySettings, needsKey, reportKeyFailure, setFreeTriesLeft, showKeyProblem } from './openrouter-key.js';
+import { aiHeaders, mountKeySettings, needsKey, reportKeyFailure, setAccount, setFreeTriesLeft, showKeyProblem, whenKeyReady } from './openrouter-key.js';
 import {
   read, addEntries, updateEntries, removeEntry, setGoal, claimBrowserEntries,
-  ensureJournalId, setJournalId, resetJournalId, wipeJournal,
+  ensureJournalId, sendAuthJson, setJournalId, resetJournalId, wipeJournal,
 } from './journal-store.js';
 import { sendJson } from './auth/request.js';
 import { createAuthSession } from './auth/session.js';
@@ -109,22 +109,20 @@ document.addEventListener('scroll',()=>{
 /** @type {NodeListOf<HTMLElement>} */ (document.querySelectorAll('[data-tab]')).forEach(el=>el.addEventListener('click',()=>activateTab(el.dataset.tab)));
 
 async function parseMealText(text){
-  await timeoutReady;
+  await Promise.all([timeoutReady,whenKeyReady()]);
   const ctrl=new AbortController();
   /* Wait the server's effective parse timeout plus 10 s so its error wins. */
   const tid=setTimeout(()=>ctrl.abort(),waitMillis('parse'));
   try{
-    const resp=await fetch('/api/parse', {
-      method:'POST',
-      headers:{'Content-Type':'application/json',...aiHeaders()},
-      body:JSON.stringify({text}),
-      signal:ctrl.signal
-    });
-    let payload=null;
-    try{ payload=await resp.json(); }catch(_){ payload=null; }
-    if(!resp.ok){
-      reportKeyFailure(resp.status,payload&&payload.error);
-      throw Object.assign(new Error((payload&&payload.error)||('HTTP '+resp.status)),{status:resp.status});
+    let payload;
+    try{
+      payload=await sendAuthJson({
+        method:'POST', path:'/api/parse', body:{text},
+        headers:aiHeaders(), signal:ctrl.signal, retryOn401:false
+      });
+    }catch(error){
+      reportKeyFailure(error.status,error.payload&&error.payload.error);
+      throw error;
     }
     setFreeTriesLeft(payload&&payload.meta&&payload.meta.free_tries_left);
     return payload;
@@ -132,20 +130,20 @@ async function parseMealText(text){
 }
 
 async function conjureRecipes(ingredients, meal, cuisine){
-  await timeoutReady;
+  await Promise.all([timeoutReady,whenKeyReady()]);
   const ctrl=new AbortController();
   const tid=setTimeout(()=>ctrl.abort(),waitMillis('cook'));
   try{
-    const resp=await fetch('/api/leftover-alchemist',{
-      method:'POST', headers:{'Content-Type':'application/json',...aiHeaders()},
-      body:JSON.stringify({ingredients, meal, cuisine}), signal:ctrl.signal
-    });
-    if(!resp.ok){
-      const err=await resp.json().catch(()=>({error:'Request failed'}));
-      reportKeyFailure(resp.status,err.error);
-      throw Object.assign(new Error(err.error||('HTTP '+resp.status)),{status:resp.status});
+    let payload;
+    try{
+      payload=await sendAuthJson({
+        method:'POST', path:'/api/leftover-alchemist', body:{ingredients, meal, cuisine},
+        headers:aiHeaders(), signal:ctrl.signal, retryOn401:false
+      });
+    }catch(error){
+      reportKeyFailure(error.status,error.payload&&error.payload.error);
+      throw error;
     }
-    const payload=await resp.json();
     setFreeTriesLeft(payload&&payload.meta&&payload.meta.free_tries_left);
     return payload;
   }finally{ clearTimeout(tid); }
@@ -1666,6 +1664,7 @@ async function loadTimeouts(){
     provider:timeoutConfig.provider,
     keyRequired:timeoutConfig.keyRequired,
     freeTries:timeoutConfig.freeTries,
+    modelDefault:timeoutConfig.model,
     open:()=>activateTab('settings'),
   });
   applyKeyIntro(timeoutConfig.provider);
@@ -1793,6 +1792,11 @@ async function startAuth(){
     onError:onAuthError,
   });
   mount.render(session.snapshot()); // paint only; never auto-opens the dialog
+  /* The key module follows the account: an account key lives on the server,
+     so it only reads the account state the session publishes. */
+  const applyKeyAccount=(snap)=>setAccount(snap.status,snap.user?snap.user.uid:null);
+  session.onChange(applyKeyAccount);
+  applyKeyAccount(session.snapshot());
   return {session,authDisabled:!firebase};
 }
 

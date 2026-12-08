@@ -5,7 +5,8 @@ import {
   showError, hideError, PARSE_ENDPOINT, COOK_ENDPOINT, cookParts,
 } from '../nutriparse.js';
 import { clearCallDetail } from './inspector.js';
-import { aiHeaders, needsKey, reportKeyFailure, setFreeTriesLeft, showKeyProblem } from '../openrouter-key.js';
+import { aiHeaders, needsKey, reportKeyFailure, setFreeTriesLeft, showKeyProblem, whenKeyReady } from '../openrouter-key.js';
+import { sendAuthJson } from '../journal-store.js';
 import { showSkeleton, resetTotals, renderItems } from './estimate.js';
 import { renderRecipes, skeletonCards, loadRecipeImage } from './recipes.js';
 import { showSample } from './samples.js';
@@ -40,6 +41,7 @@ async function submit() {
 
   // A very early click must use the server's values, not the safety net.
   if (state.configReady) await state.configReady;
+  await whenKeyReady();
   if (needsKey()) {
     showKeyProblem('Add your OpenRouter key to use Estimate and Cook.');
     showError(
@@ -86,25 +88,19 @@ async function submit() {
       ? { ingredients: text }
       : { text };
 
-    const response = await fetch(mode === 'cook' ? COOK_ENDPOINT : PARSE_ENDPOINT, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', ...aiHeaders() },
-      body: JSON.stringify(body),
-      signal: controller.signal,
-    });
-
     let payload = null;
     try {
-      payload = await response.json();
-    } catch {
-      payload = null;
-    }
-
-    if (!response.ok) {
-      reportKeyFailure(response.status, payload && payload.error);
-      throw Object.assign(new Error((payload && payload.error) || `HTTP ${response.status}`), {
-        status: response.status,
+      payload = await sendAuthJson({
+        method: 'POST',
+        path: mode === 'cook' ? COOK_ENDPOINT : PARSE_ENDPOINT,
+        body,
+        headers: aiHeaders(),
+        signal: controller.signal,
+        retryOn401: false,
       });
+    } catch (error) {
+      reportKeyFailure(error.status, error.payload && error.payload.error);
+      throw error;
     }
 
     if (mode === 'cook') {

@@ -8,7 +8,7 @@ import {
   el, COPY, state, setMode, setView, updateCount, announce,
 } from '../nutriparse.js';
 import { Config } from '../config-module.js';
-import { mountKeySettings } from '../openrouter-key.js';
+import { mountKeySettings, setAccount } from '../openrouter-key.js';
 import { sendJson } from '../auth/request.js';
 import { createAuthSession } from '../auth/session.js';
 import { createFirebaseClient } from '../auth/firebase-client.js';
@@ -149,11 +149,17 @@ async function boot() {
       provider: config.provider,
       keyRequired: config.keyRequired,
       freeTries: config.freeTries,
+      modelDefault: config.model,
       open: () => setView('settings'),
     });
   });
 
   const session = await startAuth();
+  /* The key module follows the account: an account key lives on the server,
+     so it only reads the account state the session publishes. */
+  const applyKeyAccount = (snap) => setAccount(snap.status, snap.user ? snap.user.uid : null);
+  session.onChange(applyKeyAccount);
+  applyKeyAccount(session.snapshot());
   const loaded = await loadComposeJournal({
     session, loadJournal, applyDocument: applyJournalDocument,
   });
