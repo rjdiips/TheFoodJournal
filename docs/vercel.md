@@ -5,6 +5,8 @@ served by the same function by default; see [Static assets](#static-assets).
 MongoDB Atlas and Firebase stay as they are. The committed `vercel.json`,
 `.vercelignore` and `.python-version` are the deployment manifest.
 
+Current production: **https://the-food-journal-two.vercel.app**
+
 ## Hobby limits
 
 - The function runs for at most **300 seconds**. `vercel.json` sets
@@ -42,6 +44,15 @@ app is stable on Vercel.
    framework settings; do not set a custom build command.
 3. Use **Python 3.12**, from the committed `.python-version`.
 4. Set the function region to **Singapore**, near the Atlas cluster.
+
+If you create the project from the CLI instead, set the preset and Fluid
+compute before the first deploy:
+
+```powershell
+vercel project create the-food-journal --scope rjdiips-projects
+vercel project update the-food-journal --scope rjdiips-projects --framework fastapi --fluid-compute
+vercel link --yes --scope rjdiips-projects --project the-food-journal
+```
 
 `.vercelignore` keeps `.env`, `.venv`, `node_modules`, `logs`, `image-cache`,
 `tests`, `evals`, `screenshots` and `.scratch` out of the function bundle.
@@ -88,6 +99,17 @@ vercel --prod
 deploys a preview. Run the checks below against the preview before you promote
 it.
 
+## Git auto-deploy
+
+Automatic deploys need the project connected to GitHub. If
+`vercel git connect` returns `repo_not_found`, reconnect the team's GitHub
+integration in **Team Settings → Git**. Until that succeeds, deploy from the
+CLI after each commit:
+
+```powershell
+vercel --prod
+```
+
 ## Post-deploy checks
 
 - `GET /health` returns 200 with `{"status":"ok"}`.
@@ -105,6 +127,14 @@ it.
 
 ## Measure the cold start
 
+Install the timing helper once:
+
+```powershell
+npm install -g httpstat
+```
+
+Then run three requests:
+
 ```powershell
 vercel httpstat /health
 vercel httpstat /health
@@ -114,7 +144,9 @@ vercel httpstat /health
 The first call may be cold; the next two should be warm. Also check the
 cold-start percentage in the project's Observability tab.
 
-Measured on this deployment: not yet measured.
+Measured on 2026-12-08: first request after deploy about **2.4 s**; warm
+requests about **0.4–0.65 s**. Function region: `sin1`. Function timeout:
+300 s. Memory: 2048 MB.
 
 ## Rollback
 
