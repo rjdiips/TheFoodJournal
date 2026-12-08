@@ -6,7 +6,6 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 
 import httpx
-import uvicorn
 from fastapi import FastAPI
 
 from .config import (
@@ -99,6 +98,8 @@ app = create_app()
 
 
 def main():
+    import uvicorn
+
     demo = "--demo" in sys.argv[1:]
     if demo:
         # The demo keeps one fixed journal so the seeded week is what opens.

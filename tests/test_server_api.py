@@ -135,7 +135,7 @@ class TestServerBinding(unittest.TestCase):
             main_module.app.state, "settings_provider"
         ) as provider:
             provider.current.return_value = settings
-            with mock.patch.object(main_module.uvicorn, "run") as run:
+            with mock.patch("uvicorn.run") as run:
                 main_module.main()
         run.assert_called_once()
         self.assertEqual(run.call_args.kwargs["host"], "0.0.0.0")

@@ -6,14 +6,30 @@ id. Tokens, headers, and the admin credential are never logged: the error
 messages below describe the outcome without carrying the input.
 """
 
+import importlib
 import json
 from dataclasses import dataclass
 
-import firebase_admin
-from firebase_admin import auth as firebase_auth
-from firebase_admin import credentials, exceptions as firebase_exceptions
-
 from ..config import ConfigurationError
+
+
+class _LazyModule:
+    """Import a module on first attribute access, not at import time."""
+
+    def __init__(self, name):
+        self._name = name
+        self._module = None
+
+    def __getattr__(self, attribute):
+        if self._module is None:
+            self._module = importlib.import_module(self._name)
+        return getattr(self._module, attribute)
+
+
+firebase_admin = _LazyModule("firebase_admin")
+firebase_auth = _LazyModule("firebase_admin.auth")
+credentials = _LazyModule("firebase_admin.credentials")
+firebase_exceptions = _LazyModule("firebase_admin.exceptions")
 
 
 @dataclass(frozen=True, slots=True)
