@@ -33,6 +33,7 @@ app/
   config.py            paths, request limits, typed settings, live .env reload
   logging_config.py    rotating model and image logs
   main.py              FastAPI factory, router wiring, server entry point
+  runtime.py           lazy serverless runtime: database, transport, auth, sync, logging
   journal/store.py     per-browser journals: validation, Mongo documents, revision guard
   auth/firebase.py     Firebase Admin token verification and verified-UID account ids
   services/            llm.py, nutrition.py, recipes.py, images.py, transport.py
@@ -41,7 +42,7 @@ app/
     http.py            one JSON response shape, API headers, exception handlers
     schemas.py         Pydantic request/response models behind /docs
     static.py          /assets mount plus explicit page and legacy asset routes
-    routers/           health.py, runtime.py, journal.py, ai.py, images.py, auth.py
+    routers/           health.py, runtime.py (/api/config), journal.py, ai.py, images.py, auth.py
 web/
   pages/               nutriparse.html, food-journal.html
   css/nutriparse/      base, compose, results, recipes, journal
@@ -157,13 +158,13 @@ Production sets a key so visitors can try the AI before signing up, and that key
 
 ### Free-tier limits
 
-The service spins down after 15 minutes idle and takes 30–60 seconds to wake. It runs one instance only, so the journal store must tolerate no shared cache. Atlas M0 has no point-in-time restore. An anonymous journal id is a bearer capability, not authentication: anyone holding it can read and write that journal, and a device journal consumed by an account returns 410 to anonymous readers. Account journals are reached only with a verified Firebase token, and claim/combine require MongoDB multi-document transactions — Atlas M0 qualifies as a replica set, but a standalone local `mongod` does not. The AI allowance on the deployment key is 3 calls per browser per UTC day and 45 per day in total; clearing the journal id gives that browser a new allowance, and `$10` of OpenRouter credit raises OpenRouter's own cap to 1,000/day for the same code.
+On Render Free, the service spins down after 15 minutes idle and takes 30–60 seconds to wake. It runs one instance only, so the journal store must tolerate no shared cache. Atlas M0 has no point-in-time restore. An anonymous journal id is a bearer capability, not authentication: anyone holding it can read and write that journal, and a device journal consumed by an account returns 410 to anonymous readers. Account journals are reached only with a verified Firebase token, and claim/combine require MongoDB multi-document transactions — Atlas M0 qualifies as a replica set, but a standalone local `mongod` does not. The AI allowance on the deployment key is 3 calls per browser per UTC day and 45 per day in total; clearing the journal id gives that browser a new allowance, and `$10` of OpenRouter credit raises OpenRouter's own cap to 1,000/day for the same code.
 
 ## Configuration
 
-Runtime settings live in `.env` (start from `.env.example`) and are parsed into one typed `app.config.Settings` object. Process environment variables override the file, including the image options and the legacy `OPENROUTER_TOKEN` / `OPEN_ROUTER_API_KEY` aliases. The server compares the file's mtime on each request, so most edits apply to the next request without a restart. Auth settings are the exception: `AUTH_ENABLED` and the five Firebase values are read once in the application lifespan, so changing one requires a restart. Invalid values stop startup with a message naming the setting; `LLM_TIMEOUT` is the exception and falls back to the provider default (30 s for parsing and 45 s for recipes on OpenRouter, 180 s for a local model).
+Runtime settings live in `.env` (start from `.env.example`) and are parsed into one typed `app.config.Settings` object. Process environment variables override the file, including the image options and the legacy `OPENROUTER_TOKEN` / `OPEN_ROUTER_API_KEY` aliases. The server compares the file's mtime on each request, so most edits apply to the next request without a restart. Auth settings are the exception: `AUTH_ENABLED` and the five Firebase values are read once when the app starts. A long-lived server reads them in the lifespan; a serverless host reads them on the first request that needs them. Changing one requires a restart. Invalid values stop startup with a message naming the setting; `LLM_TIMEOUT` is the exception and falls back to the provider default (30 s for parsing and 45 s for recipes on OpenRouter, 180 s for a local model).
 
-`MONGODB_URI` is required and `MONGODB_DB` defaults to `calorie-tracker`. Keep the connection string in the environment or a local `.env`, never in Git; a missing URI fails startup. The client is created once at startup and closed on shutdown, with no startup ping.
+`MONGODB_URI` is required and `MONGODB_DB` defaults to `calorie-tracker`. Keep the connection string in the environment or a local `.env`, never in Git; a missing URI stops a long-lived server at startup, and fails the first request that needs the database on a serverless host. The client is created on first use (at startup when the lifespan runs) and closed on shutdown when the host runs it. There is no startup ping.
 
 `HOST` and `PORT` bind `python -m app.main` (defaults `localhost` and `8100`). `LOG_TO_STDOUT=true` sends the model and image logs to stdout instead of `logs/`; it is off locally.
 
@@ -251,7 +252,7 @@ FIREBASE_APP_ID=<web app id>
 FIREBASE_ADMIN_CREDENTIALS_JSON=<downloaded service-account JSON on one line>
 ```
 
-The first four are public browser identifiers. `FIREBASE_ADMIN_CREDENTIALS_JSON` is the server-only service-account JSON; paste it on one line or supply it through the host's secret settings, and never log or commit it. With `AUTH_ENABLED=true`, startup fails and names every missing value; validation is skipped entirely when auth is off. Auth settings are lifespan-scoped: changing any of them requires a restart, unlike the other `.env` values that reload between requests. The server verifies each ID token with Firebase Admin, including signature, expiry, issuer, audience, revocation, and disabled-user checks, and never logs passwords, `Authorization` headers, ID tokens, credential JSON, or auth request bodies. `GET /api/auth/config` exposes only the four public browser fields plus `enabled`, never the admin credential.
+The first four are public browser identifiers. `FIREBASE_ADMIN_CREDENTIALS_JSON` is the server-only service-account JSON; paste it on one line or supply it through the host's secret settings, and never log or commit it. With `AUTH_ENABLED=true`, startup fails and names every missing value; validation is skipped entirely when auth is off. Auth settings are read once at startup, or on first use when the host skips the lifespan: changing any of them requires a restart, unlike the other `.env` values that reload between requests. The server verifies each ID token with Firebase Admin, including signature, expiry, issuer, audience, revocation, and disabled-user checks, and never logs passwords, `Authorization` headers, ID tokens, credential JSON, or auth request bodies. `GET /api/auth/config` exposes only the four public browser fields plus `enabled`, never the admin credential.
 
 ### Render
 

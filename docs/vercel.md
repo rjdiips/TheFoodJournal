@@ -26,20 +26,14 @@ Warm requests skip that cost. The app lazy-imports `firebase_admin` and
 Vercel promotes an `app.mount("/assets", StaticFiles(...))` directory to its
 CDN only when the app has no top-level middleware. This app registers one
 (`register_api_headers`) to set headers on `/api` and `/health` responses, so
-assets are served by the function by default.
+phase 1 serves assets from the function. Fluid compute reuses that warm
+instance, so the cost is a normal function request, not a new cold start for
+each file.
 
-To opt in to CDN promotion, add a `pyproject.toml` with the complete runtime
-dependencies and this section:
-
-```toml
-[tool.vercel.fastapi.static]
-cdn = true
-```
-
-Vercel's installer prefers `pyproject.toml` over `requirements.txt`, so that
-file becomes the install manifest. Keep the pins in both files identical, or the
-build can install nothing. The default deployment keeps `requirements.txt` as
-the manifest and serves assets from the function.
+CDN promotion is deferred. It needs either a `pyproject.toml` opt-in, which
+makes that file the install manifest, or removal of the top-level middleware.
+Both are larger changes than the first deployment needs. Revisit them after the
+app is stable on Vercel.
 
 ## Project setup
 
@@ -85,12 +79,14 @@ Do not set `HOST` or `PORT`; Vercel does not use them. With
 
 ```powershell
 npm install -g vercel
+vercel dev
 vercel
 vercel --prod
 ```
 
-The first command deploys a preview. Run the checks below against the preview
-before you promote it.
+`vercel dev` runs the function locally with the project environment. `vercel`
+deploys a preview. Run the checks below against the preview before you promote
+it.
 
 ## Post-deploy checks
 

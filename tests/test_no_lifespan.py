@@ -8,6 +8,7 @@ from unittest import mock
 
 import httpx
 import mongomock
+from pymongo.errors import InvalidURI
 
 from app.config import SettingsProvider
 from app.journal import store
@@ -54,6 +55,24 @@ class NoLifespanTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.json(), {"status": "ok"})
         self.assertIsNotNone(self.app.state.mongo_client)
+
+    async def test_health_returns_503_for_invalid_uri(self):
+        app = create_app(
+            settings_provider=SettingsProvider(self.env_file),
+            image_cache_dir=self.root / "invalid-uri-image-cache",
+        )
+        with mock.patch(
+            "app.runtime.store.create_client",
+            side_effect=InvalidURI("bad uri"),
+        ):
+            transport = httpx.ASGITransport(app=app)
+            async with httpx.AsyncClient(
+                transport=transport, base_url="http://test"
+            ) as client:
+                response = await client.get("/health")
+        await close_runtime(app)
+        self.assertEqual(response.status_code, 503)
+        self.assertEqual(response.json(), {"status": "unavailable"})
 
     async def test_journal_reads_and_writes_without_lifespan(self):
         headers = {"X-Journal-Id": store.DEFAULT_JOURNAL_ID}

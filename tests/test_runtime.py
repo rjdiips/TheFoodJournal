@@ -61,6 +61,13 @@ class RuntimeAccessorTests(unittest.TestCase):
         app = create_app(mongo_db=fake, settings_provider=self.settings_provider)
         self.assertIs(database(app), fake)
 
+    def test_injected_none_database_is_not_replaced(self):
+        app = create_app(
+            mongo_db=None, settings_provider=self.settings_provider
+        )
+        self.assertIsNone(database(app))
+        self.assertIsNone(app.state.mongo_client)
+
     def test_database_creates_one_client_and_reuses_it(self):
         fake = FakeClient()
         with mock.patch(
@@ -92,6 +99,17 @@ class RuntimeAccessorTests(unittest.TestCase):
         asyncio.run(close_runtime(app))
         self.assertIsNone(app.state.transport)
         asyncio.run(close_runtime(app))  # idempotent
+
+    def test_injected_transport_is_kept(self):
+        fake = object()
+        app = create_app(
+            settings_provider=self.settings_provider,
+            http_transport=httpx.MockTransport(
+                lambda request: httpx.Response(200, json={})
+            ),
+        )
+        app.state.transport = fake
+        self.assertIs(transport(app), fake)
 
     def test_auth_verifier_returns_injected_verifier(self):
         fake = object()
@@ -137,6 +155,21 @@ class RuntimeAccessorTests(unittest.TestCase):
         asyncio.run(close_runtime(app))
         self.assertIs(app.state.mongo_db, fake)
         self.assertIsNone(app.state.mongo_client)
+
+    def test_close_runtime_does_not_clear_a_replaced_database(self):
+        fake_client = FakeClient()
+        with mock.patch(
+            "app.runtime.store.create_client", return_value=fake_client
+        ):
+            app = make_app(self.root, MONGODB_URI="mongodb://test")
+            database(app)
+        replacement = object()
+        app.state.mongo_db = replacement
+
+        asyncio.run(close_runtime(app))
+
+        self.assertIs(app.state.mongo_db, replacement)
+        self.assertTrue(fake_client.closed)
 
     def test_ensure_logging_configures_once(self):
         app = make_app(self.root)

@@ -27,6 +27,9 @@ from .web.http import register_api_headers, register_error_handlers
 from .web.routers import ai, auth, health, images, journal, runtime
 from .web.static import register_static_routes
 
+# Distinguishes "no database injected" from "a caller injected None".
+_UNSET = object()
+
 
 @asynccontextmanager
 async def lifespan(application):
@@ -48,7 +51,7 @@ async def lifespan(application):
 def create_app(
     *,
     settings_provider: SettingsProvider | None = None,
-    mongo_db=None,
+    mongo_db=_UNSET,
     mongo_db_name: str | None = None,
     image_cache_dir: Path | None = None,
     http_transport: httpx.AsyncBaseTransport | None = None,
@@ -65,9 +68,11 @@ def create_app(
     application.state.settings_provider = settings_provider or SettingsProvider()
     # Fail at startup with a clear message rather than mid-request.
     application.state.settings_provider.current()
-    # Tests inject a database; production opens one client in the lifespan.
-    application.state.mongo_db = mongo_db
+    # Tests inject a database; production opens one client on first use.
+    application.state.mongo_db_injected = mongo_db is not _UNSET
+    application.state.mongo_db = None if mongo_db is _UNSET else mongo_db
     application.state.mongo_client = None
+    application.state.created_mongo_db = None
     application.state.mongo_db_name = mongo_db_name
     application.state.journal_id_override = None
     # Filled by the lifespan; auth routes read this snapshot, not live settings.

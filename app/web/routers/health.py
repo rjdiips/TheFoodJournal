@@ -21,14 +21,11 @@ logger = logging.getLogger(__name__)
 )
 def health(request: Request):
     try:
-        database_object = database(request.app)
-    except ConfigurationError:
-        return JSONResponse({"status": "unavailable"}, status_code=503)
-    if database_object is None:
-        return JSONResponse({"status": "unavailable"}, status_code=503)
-    try:
-        database_object.command("ping")
-    except PyMongoError as error:
+        journal_db = database(request.app)
+        if journal_db is None:
+            return JSONResponse({"status": "unavailable"}, status_code=503)
+        journal_db.command("ping")
+    except (ConfigurationError, PyMongoError) as error:
         # Class name only: the exception text can carry the connection URI.
         logger.warning("Health check failed: %s", type(error).__name__)
         return JSONResponse({"status": "unavailable"}, status_code=503)

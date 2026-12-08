@@ -39,11 +39,15 @@ def database(app):
     current = getattr(app.state, "mongo_db", None)
     if current is not None:
         return current
+    if getattr(app.state, "mongo_db_injected", False):
+        return None
 
     with _lock(app):
         current = getattr(app.state, "mongo_db", None)
         if current is not None:
             return current
+        if getattr(app.state, "mongo_db_injected", False):
+            return None
 
         settings = settings_for(app)
         if not settings.mongodb_uri:
@@ -60,6 +64,7 @@ def database(app):
         name = getattr(app.state, "mongo_db_name", None) or settings.mongodb_db
         current = client[name]
         app.state.mongo_db = current
+        app.state.created_mongo_db = current
         return current
 
 
@@ -131,4 +136,7 @@ async def close_runtime(app) -> None:
     if client is not None:
         client.close()
         app.state.mongo_client = None
-        app.state.mongo_db = None
+        created = getattr(app.state, "created_mongo_db", None)
+        if created is not None and getattr(app.state, "mongo_db", None) is created:
+            app.state.mongo_db = None
+        app.state.created_mongo_db = None
