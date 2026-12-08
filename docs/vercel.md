@@ -110,6 +110,14 @@ CLI after each commit:
 vercel --prod
 ```
 
+## Web Analytics
+
+Web Analytics is enabled on the Vercel project. `web/js/analytics.js` is
+imported by `web/js/journal-store.js`, so both pages load
+`/_vercel/insights/script.js`. Local development skips that request because
+Vercel serves the script only on a deployment. The Analytics tab shows visitors
+after the first visit.
+
 ## Post-deploy checks
 
 - `GET /health` returns 200 with `{"status":"ok"}`.
