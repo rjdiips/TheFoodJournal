@@ -11,6 +11,7 @@
 /** @typedef {{calorie_goal: number, entries: JournalEntry[]}} JournalDocument */
 /** @typedef {{moved: number, skipped: number, document: JournalDocument|null}} JournalClaim */
 
+import './analytics.js';
 import { sendJson } from './auth/request.js';
 
 const ENDPOINT = '/api/journal';
