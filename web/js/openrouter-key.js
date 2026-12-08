@@ -96,19 +96,24 @@ export function getKey() {
   }
 }
 
-/** True when either an account key or this tab's key can serve a call. */
+/** A saved account key only counts when the server can read it back. */
+function accountKeyUsable() {
+  return accountPresent && !accountUnreadable;
+}
+
+/** True when either a usable account key or this tab's key can serve a call. */
 export function hasKey() {
-  return accountPresent || Boolean(getKey());
+  return accountKeyUsable() || Boolean(getKey());
 }
 
 /** True when the deployment has no key and neither the account nor this tab
- * has supplied one. */
+ * has supplied a usable one. */
 export function needsKey() {
   return needsOwnKey({
     provider,
     keyRequired,
     signedIn: accountStatus === 'authenticated',
-    accountHasKey: accountPresent,
+    accountHasKey: accountKeyUsable(),
     tabKey: Boolean(getKey()),
   });
 }
@@ -378,9 +383,15 @@ export function setAccount(status, uid) {
   const nextUid = trimmed(uid);
   if (next === 'authenticated' && nextUid) {
     if (accountMode() && accountUid === nextUid) return;
+    const changedUid = accountStatus === 'authenticated' && accountUid !== nextUid;
     accountStatus = 'authenticated';
     accountUid = nextUid;
     clearAccountState();
+    if (changedUid) {
+      /* A different account must not inherit the previous user's tab values. */
+      storeKey('');
+      storeTabModel('');
+    }
     models = [];
     model = tabModel;
     problem = '';
