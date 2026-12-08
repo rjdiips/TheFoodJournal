@@ -59,6 +59,25 @@ class ProviderTransport:
                 url, json=json, headers=headers, timeout=timeout
             )
 
+    async def get(self, url, *, headers=None, timeout=10.0, params=None):
+        """GET a resource outside the model and image slots.
+
+        The retry policy matches :meth:`_post_with_retries`: 429 and 5xx are
+        retried with the shared delays, while transport errors and other 4xx
+        responses come back immediately.
+        """
+        response = await self.client.get(
+            url, headers=headers, timeout=timeout, params=params
+        )
+        for delay in self._retry_delays:
+            if not is_retryable_status(response.status_code):
+                break
+            await self._sleep(delay)
+            response = await self.client.get(
+                url, headers=headers, timeout=timeout, params=params
+            )
+        return response
+
     async def _post_with_retries(self, url, *, json, headers, timeout):
         """POST JSON, retrying 429/5xx with the configured backoff.
 

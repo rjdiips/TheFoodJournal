@@ -48,6 +48,14 @@ class TestRetryPolicy(unittest.IsolatedAsyncioTestCase):
             "http://provider.test/call", json={}, timeout=5
         )
 
+    async def get(self, transport, *, params=None):
+        return await transport.get(
+            "http://provider.test/models",
+            headers={"Accept": "application/json"},
+            timeout=5,
+            params=params,
+        )
+
     async def test_429_and_5xx_retry_with_stated_backoff(self):
         statuses = [500, 429, 200]
         calls = []
@@ -114,6 +122,61 @@ class TestRetryPolicy(unittest.IsolatedAsyncioTestCase):
         transport = self.make_transport(handler)
         with self.assertRaises(httpx.ConnectError):
             await self.post(transport)
+        self.assertEqual(len(calls), 1)
+
+    async def test_get_retries_a_transient_status(self):
+        statuses = [500, 200]
+        calls = []
+        requests = []
+        delays = []
+
+        def handler(request):
+            calls.append(request.url)
+            requests.append(request)
+            return httpx.Response(statuses[len(calls) - 1])
+
+        async def sleep(delay):
+            delays.append(delay)
+
+        transport = self.make_transport(handler, sleep=sleep)
+        response = await self.get(
+            transport,
+            params={"endpoints": "/api/v1/chat/completions", "limit": 1000},
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(len(calls), 2)
+        self.assertEqual(delays, [0.5])
+        self.assertEqual(requests[0].method, "GET")
+        self.assertEqual(
+            requests[0].url.params.get("endpoints"), "/api/v1/chat/completions"
+        )
+        self.assertEqual(requests[0].url.params.get("limit"), "1000")
+        self.assertEqual(requests[1].url.params.get("limit"), "1000")
+
+    async def test_get_does_not_retry_a_401(self):
+        calls = []
+
+        def handler(request):
+            calls.append(request.url)
+            return httpx.Response(401)
+
+        transport = self.make_transport(handler)
+        response = await self.get(transport)
+
+        self.assertEqual(response.status_code, 401)
+        self.assertEqual(len(calls), 1)
+
+    async def test_get_raises_transport_errors(self):
+        calls = []
+
+        def handler(request):
+            calls.append(request.url)
+            raise httpx.ConnectError("provider down")
+
+        transport = self.make_transport(handler)
+        with self.assertRaises(httpx.ConnectError):
+            await self.get(transport)
         self.assertEqual(len(calls), 1)
 
 
