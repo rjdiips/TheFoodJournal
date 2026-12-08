@@ -105,6 +105,8 @@ python -m uvicorn app.main:app --reload --port 8100
 
 The repository deploys as one free Render web service backed by MongoDB Atlas M0. No Dockerfile, persistent disk, or server-side AI key is needed.
 
+Vercel Hobby is the alternative host: one FastAPI function from `app/main.py`, `/assets` on the Vercel CDN, 300-second functions, and a normal serverless cold start instead of the Render spin-down. See [docs/vercel.md](docs/vercel.md) for setup, environment variables, checks and the cutover checklist.
+
 ### MongoDB Atlas
 
 Create a free M0 cluster in AWS Singapore. Add a database user with read/write access to the `calorie-tracker` database, and allow network access from `0.0.0.0/0` because Render Free egress IPs rotate. Copy the `mongodb+srv://...` connection string; it goes into Render's environment, never into Git.
