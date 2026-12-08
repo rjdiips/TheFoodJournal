@@ -1,6 +1,7 @@
 /* Food Journal's module entry point. It imports the same journal store and
    config client as Compose, so neither page relies on the classic globals. */
 
+import './analytics.js';
 import { Config } from './config-module.js';
 import { RecipeLog } from './recipe-log-module.js';
 import { aiHeaders, mountKeySettings, needsKey, reportKeyFailure, setFreeTriesLeft, showKeyProblem } from './openrouter-key.js';

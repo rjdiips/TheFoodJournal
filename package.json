@@ -10,6 +10,7 @@
     "typescript": "^5.9.3"
   },
   "dependencies": {
-    "@opencode/cli": "^2.4.5"
+    "@opencode/cli": "^2.4.5",
+    "@vercel/analytics": "^2.0.1"
   }
 }

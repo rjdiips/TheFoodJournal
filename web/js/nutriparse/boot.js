@@ -4,6 +4,7 @@
    composer, parse, retry, and sample listeners; the named imports below cover
    everything else this entry uses. */
 
+import '../analytics.js';
 import {
   el, COPY, state, setMode, setView, updateCount, announce,
 } from '../nutriparse.js';
