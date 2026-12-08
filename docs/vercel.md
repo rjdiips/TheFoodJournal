@@ -77,6 +77,7 @@ Preview. Never commit them.
 | `FIREBASE_PROJECT_ID` | the Firebase project id |
 | `FIREBASE_APP_ID` | the Firebase web app id |
 | `FIREBASE_ADMIN_CREDENTIALS_JSON` | the service-account JSON on one line |
+| `USER_KEY_SECRET` | the output of `python -c "import base64,os;print(base64.b64encode(os.urandom(32)).decode())"`. Set it once per environment and keep it stable. Changing it makes every saved key unreadable; users must save their key again. |
 | `LOG_TO_STDOUT` | `true` |
 | `LOCAL_IMAGE_GENERATION_ENABLED` | `false` |
 

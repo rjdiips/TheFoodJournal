@@ -291,6 +291,8 @@ Use a test Firebase project and a test-only Atlas database; never point these ch
 
 AI nutrition estimation needs an OpenRouter API key. A visitor can paste their own into the app: it stays in that browser tab, is sent only with Estimate and Cook, and is gone when the tab closes. A deployment can also set `OPENROUTER_API_KEY` (and optionally `OPENROUTER_MODEL`, default `openrouter/free`) so visitors need no key; a key pasted in the app overrides it for that tab. The value is never logged or returned to the browser. Recipe images do not use this key. Free models may log or train on the prompts sent to them; prompts sent with a visitor's own key run under that visitor's account and privacy settings instead.
 
+USER_KEY_SECRET seals signed-in users' OpenRouter keys. Rotating it requires each user to save their key again. Deleting an account does not delete its row in the user_keys collection; remove it by hand when an account is removed.
+
 ### Local models (no cloud calls)
 
 Set `LLM_PROVIDER=local` and point `LLM_BASE_URL` at any server that speaks the OpenAI `/chat/completions` API. Nothing in the backend is tied to one runtime: llama.cpp, Ollama, LM Studio, vLLM, and hosted gateways all receive the same request.
