@@ -4,6 +4,8 @@
 
 Turn free text about food into structured, validated nutrition data. A prompt-first web app with optional AI estimation and recipe generation from OpenRouter or any local OpenAI-compatible model.
 
+**Live app:** [the-food-journal-two.vercel.app](https://the-food-journal-two.vercel.app)
+
 <p align="center">
   <img src="screenshots/journal-today.jpg" alt="The Food Journal Today view: 1,925 of 2,200 calories with a macro ring, protein, carbs and fat totals, the day's six entries and an adjustable daily target">
 </p>
@@ -104,9 +106,7 @@ python -m uvicorn app.main:app --reload --port 8100
 
 ## Deploy
 
-**Live app:** [the-food-journal-two.vercel.app](https://the-food-journal-two.vercel.app)
-
-The app runs on Vercel Hobby as one FastAPI function from `app/main.py`, backed by MongoDB Atlas M0. The function has a 300-second timeout, runs in the Singapore region, and serves static files itself. See [docs/vercel.md](docs/vercel.md) for setup, environment variables, checks and the deployment notes.
+The live app linked at the top of this README runs on Vercel Hobby as one FastAPI function from `app/main.py`, backed by MongoDB Atlas M0. The function has a 300-second timeout, runs in the Singapore region, and serves static files itself. See [docs/vercel.md](docs/vercel.md) for setup, environment variables, checks and the deployment notes.
 
 Render Free remains an alternative: one free web service backed by Atlas M0. No Dockerfile, persistent disk, or server-side AI key is needed.
 
