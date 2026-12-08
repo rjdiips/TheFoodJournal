@@ -345,6 +345,11 @@ function paintModels() {
       modelGroup('Free', free, current),
       modelGroup('Paid', paid, current),
     );
+    /* No current option in the filtered list means no option may look chosen,
+       or the browser shows the first match and a click on it fires no change. */
+    if (!matches.some((entry) => entry.id === current)) {
+      modelSelect.selectedIndex = -1;
+    }
     modelSelect.disabled = busy || modelsLoading;
   }
   if (modelSearch) modelSearch.disabled = busy || modelsLoading;
