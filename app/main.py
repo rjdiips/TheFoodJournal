@@ -122,6 +122,8 @@ def main():
     llm = settings.llm(30)
     if llm.provider == "openrouter" and not llm.api_key:
         print("Warning: OPENROUTER_API_KEY is not configured; AI features will fail.")
+    if settings.auth_enabled and not settings.user_key_secret:
+        print("Warning: USER_KEY_SECRET is not set; account keys cannot be saved.")
     print(f"LLM provider: {llm.provider} ({llm.model})")
     if demo:
         print(

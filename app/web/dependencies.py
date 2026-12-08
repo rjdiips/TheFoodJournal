@@ -21,7 +21,9 @@ from ..config import MAX_REQUEST_BYTES, ConfigurationError, Settings
 from ..journal import store, usage
 from ..logging_config import LOGGER
 from ..runtime import auth_verifier, database, ensure_logging, transport
+from ..services import keyvault
 from ..services.llm import LLMRequestError
+from ..services.openrouter import clean_key, clean_model
 from ..services.transport import ProviderTransport
 
 
@@ -195,29 +197,73 @@ def http_transport(request: Request) -> ProviderTransport:
 
 
 # The only place a browser key enters the server. The two AI routes read it;
-# the journal, image, and config routes never look at the header.
+# the journal, image, and config routes never look at the header. The model
+# header applies only beside a key this request may use.
 OPENROUTER_KEY_HEADER = "x-openrouter-key"
-MAX_BROWSER_KEY_LENGTH = 200
+OPENROUTER_MODEL_HEADER = "x-openrouter-model"
 
 
 def ai_settings(
     request: Request, settings: Settings = Depends(current_settings)
 ) -> Settings:
-    """Overlay the browser's own OpenRouter key on this one AI request.
+    """Choose the key and model for this one AI request.
 
-    The copied settings go to both the service call and ``run_ai_feature`` so
-    the log line reports the model that actually served the request. A local
-    provider ignores the header, so its key value never reaches a local model.
+    A signed-in account's saved key wins, then a key the browser sent in the
+    header, then the deployment key. The copied settings go to both the
+    service call and ``run_ai_feature`` so the log line reports the model that
+    actually served the request. A local provider ignores every header and
+    never reads an account row.
     """
-    key = request.headers.get(OPENROUTER_KEY_HEADER, "").strip()
-    if not key or settings.llm_provider != "openrouter":
+    identity = request_auth_identity(request)
+    request.state.auth_identity = identity
+    if settings.llm_provider != "openrouter":
         return settings
-    if len(key) > MAX_BROWSER_KEY_LENGTH or not key.isprintable():
-        raise HTTPException(400, "That OpenRouter key does not look valid")
+
+    account_key = ""
+    account_model = ""
+    if identity is not None:
+        try:
+            row = store.load_user_key(database(request.app), identity.journal_id)
+        except store.StoreBusy as error:
+            raise HTTPException(503, str(error)) from error
+        except KeyError:
+            row = None  # A damaged row cannot supply a key.
+        if row is not None:
+            try:
+                account_key = keyvault.unseal(
+                    settings.user_key_secret, identity.journal_id, row["key_enc"]
+                )
+                account_model = row.get("model") or ""
+            except keyvault.KeyvaultError:
+                # The saved key is unusable, but the request can still run on
+                # the deployment key. Never log the key, the secret, or the row.
+                LOGGER.warning("event=user_key_unreadable feature=ai_request")
+
+    header_key = request.headers.get(OPENROUTER_KEY_HEADER, "").strip()
+    header_model = request.headers.get(OPENROUTER_MODEL_HEADER, "").strip()
+    try:
+        if account_key:
+            key = account_key
+            model = account_model
+        elif header_key:
+            key = clean_key(header_key)
+            model = ""
+        else:
+            return settings
+        # A saved account model wins; otherwise the browser's pick applies.
+        if not model and header_model:
+            model = clean_model(header_model)
+    except ValueError as error:
+        raise HTTPException(400, str(error)) from error
     # Remember that this request failed on the visitor's own key, not the
     # deployment's, so the error mapping below stays unchanged for the latter.
-    request.state.browser_key = True
-    return settings.model_copy(update={"openrouter_api_key": key})
+    request.state.own_key = True
+    return settings.model_copy(
+        update={
+            "openrouter_api_key": key,
+            "openrouter_model": model or settings.openrouter_model,
+        }
+    )
 
 
 def image_cache_dir(request: Request) -> Path:
@@ -307,12 +353,12 @@ NO_JOURNAL_ID = (
 )
 _FREE_TIER_WALLS = {
     "visitor": (
-        "You've used your {} free tries for today. Paste your own key to keep "
-        "using Estimate and Cook."
+        "You've used your {} free tries for today. Save your own key in the "
+        "Key tab to keep using Estimate and Cook."
     ),
     "day": (
-        "Today's free tries are all used. Paste your own key to keep using "
-        "Estimate and Cook."
+        "Today's free tries are all used. Save your own key in the Key tab "
+        "to keep using Estimate and Cook."
     ),
 }
 
@@ -328,7 +374,7 @@ def _free_tier_active(settings: Settings, request: Request) -> bool:
         and bool(settings.openrouter_api_key)
         and settings.openrouter_free_tries > 0
         and settings.openrouter_free_daily_cap > 0
-        and not getattr(request.state, "browser_key", False)
+        and not getattr(request.state, "own_key", False)
     )
 
 
@@ -346,7 +392,10 @@ async def run_ai_feature(feature, operation: Callable[[], Awaitable[dict]],
     )
     lease = None
     if _free_tier_active(settings, request):
-        identifier = request_journal_id(request)
+        identity = getattr(request.state, "auth_identity", None)
+        identifier = (
+            identity.journal_id if identity else request_journal_id(request)
+        )
         if not identifier:
             raise HTTPException(402, NO_JOURNAL_ID)
         try:
@@ -387,7 +436,7 @@ async def run_ai_feature(feature, operation: Callable[[], Awaitable[dict]],
             else:
                 lease.release_visitor()
         status, message = _client_ai_error(
-            error, llm, getattr(request.state, "browser_key", False)
+            error, llm, getattr(request.state, "own_key", False)
         )
         raise HTTPException(status, message) from error
     except Exception as error:
