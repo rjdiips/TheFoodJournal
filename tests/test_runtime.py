@@ -144,6 +144,22 @@ class RuntimeAccessorTests(unittest.TestCase):
         configure.assert_called_once()
         self.assertTrue(app.state.logging_configured)
 
+    def test_lifespan_initializes_runtime_and_closes_only_what_it_created(self):
+        fake_db = object()
+        app = create_app(
+            settings_provider=self.settings_provider,
+            mongo_db=fake_db,
+            http_transport=httpx.MockTransport(
+                lambda request: httpx.Response(200, json={})
+            ),
+        )
+        with TestClient(app):
+            self.assertIsNotNone(app.state.transport)
+            self.assertIsNotNone(app.state.sync_transactions)
+            self.assertIs(app.state.mongo_db, fake_db)
+        self.assertIsNone(app.state.transport)
+        self.assertIs(app.state.mongo_db, fake_db)
+
 
 if __name__ == "__main__":
     unittest.main()

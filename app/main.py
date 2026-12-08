@@ -9,16 +9,20 @@ import httpx
 import uvicorn
 from fastapi import FastAPI
 
-from .auth.firebase import FirebaseVerifier
 from .config import (
     IMAGE_CACHE_DIR,
-    ConfigurationError,
     SettingsProvider,
 )
 from .journal import store
-from .journal.transactions import SyncTransactions
-from .logging_config import configure_logging
 from .services.transport import RETRY_DELAYS, ProviderTransport
+from .runtime import (
+    auth_verifier,
+    close_runtime,
+    database,
+    ensure_logging,
+    sync_transactions,
+    transport,
+)
 from .web.http import register_api_headers, register_error_handlers
 from .web.routers import ai, auth, health, images, journal, runtime
 from .web.static import register_static_routes
@@ -30,33 +34,15 @@ async def lifespan(application):
     # Auth is configured once per process. Unlike the live-reloaded settings,
     # a credential or Firebase change needs a restart.
     application.state.auth_settings = settings
-    if application.state.auth_verifier is None and settings.auth_enabled:
-        application.state.auth_verifier = FirebaseVerifier.from_settings(settings)
-    # Production always resolves sync inside a real transaction. Tests inject an
-    # in-memory runner; when none is injected, register the production one.
-    if application.state.sync_transactions is None:
-        application.state.sync_transactions = SyncTransactions()
-    configure_logging(settings.log_to_stdout)
-    client = httpx.AsyncClient(transport=application.state.http_transport)
-    application.state.transport = ProviderTransport(
-        client, retry_delays=application.state.retry_delays
-    )
-    mongo_client = None
+    ensure_logging(application)
+    transport(application)
+    auth_verifier(application)
+    sync_transactions(application)
+    database(application)
     try:
-        if application.state.mongo_db is None:
-            if not settings.mongodb_uri:
-                raise ConfigurationError(
-                    "MONGODB_URI is not configured; set it to a MongoDB connection string."
-                )
-            mongo_client = store.create_client(settings.mongodb_uri)
-            application.state.mongo_client = mongo_client
-            database = application.state.mongo_db_name or settings.mongodb_db
-            application.state.mongo_db = mongo_client[database]
         yield
     finally:
-        await application.state.transport.close()
-        if mongo_client is not None:
-            mongo_client.close()
+        await close_runtime(application)
 
 
 def create_app(
