@@ -37,7 +37,7 @@ CLIENT_OPTIONS = {
     "serverSelectionTimeoutMS": 3000,
     "connectTimeoutMS": 3000,
     "socketTimeoutMS": 5000,
-    "maxPoolSize": 10,
+    "maxPoolSize": 5,
     "retryWrites": True,
 }
 

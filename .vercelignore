@@ -1,0 +1,10 @@
+.git
+.venv
+.env
+node_modules
+logs
+image-cache
+tests
+evals
+screenshots
+.scratch
