@@ -40,7 +40,7 @@ const MODELS_FAILED = 'Could not load your models. Try again.';
 const PROBE_FAILED = 'Could not check your saved key. Try again.';
 const MODEL_REFRESH = 'Refresh list';
 const MODEL_LOADING = 'Loading models…';
-const MODEL_PENDING = 'Choose a model after saving your key.';
+const MODEL_NOT_LOADED = 'No models loaded yet.';
 
 const trimmed = (value) => String(value || '').trim();
 
@@ -130,19 +130,20 @@ export function needsKey() {
 
 /** The model the next AI call will run. @returns {string} */
 export function getModel() {
-  return accountMode() && accountPresent ? accountModel : tabModel;
+  return accountMode() && accountKeyUsable() ? accountModel : tabModel;
 }
 
 /** Headers to merge into /api/parse and /api/leftover-alchemist only.
     The journal id is added by the request boundary. In account mode the
-    account key stays on the server, so only the model id is sent. */
+    account key stays on the server, so only the model id is sent. An account
+    key the server cannot read back does not count, so the tab key is used. */
 export function aiHeaders() {
-  if (accountMode() && accountPresent) {
+  if (accountMode() && accountKeyUsable()) {
     return accountModel ? { [MODEL_HEADER]: accountModel } : {};
   }
   /** @type {Record<string, string>} */
   const headers = {};
-  if (shouldSendTabKey({ signedIn: accountMode(), accountHasKey: accountPresent })) {
+  if (shouldSendTabKey({ signedIn: accountMode(), accountHasKey: accountKeyUsable() })) {
     const key = getKey();
     if (key) headers[HEADER] = key;
   }
@@ -282,7 +283,7 @@ async function probeAccount(done, startedUid) {
 
 /** Fetch and rank the model list for the key in force. */
 async function loadModels() {
-  if (accountMode() && accountPresent) {
+  if (accountMode() && accountKeyUsable()) {
     models = listOf(await sendAuthJson({
       method: 'GET',
       path: MODELS_PATH,
@@ -355,8 +356,9 @@ function paintModels() {
   if (modelSearch) modelSearch.disabled = busy || modelsLoading;
   if (modelRefresh) modelRefresh.disabled = busy || modelsLoading;
   if (!modelHint) return;
-  if (models.length === 0) modelHint.textContent = MODEL_PENDING;
-  else if (matches.length === 0) {
+  if (models.length === 0) {
+    modelHint.textContent = modelsLoading ? MODEL_LOADING : MODEL_NOT_LOADED;
+  } else if (matches.length === 0) {
     modelHint.textContent = `No model matches "${trimmed(query)}"`;
   } else {
     modelHint.textContent = `${matches.length} models · free ones first`;
@@ -377,7 +379,7 @@ function paint() {
     save.textContent = busy ? CHECKING : saved ? 'Replace key' : 'Save key';
   }
   if (adopt) {
-    adopt.hidden = !(accountMode() && !accountPresent && Boolean(getKey()));
+    adopt.hidden = !(accountMode() && !accountKeyUsable() && Boolean(getKey()));
     adopt.disabled = busy;
   }
   if (keyHint) {
@@ -426,12 +428,30 @@ async function refreshModels() {
   }
 }
 
+/** Load the model list when the Key tab opens with a key present. Repeated
+    opens keep a loaded list, and a local deployment has no list to fetch. */
+export async function noteKeyPanelOpen() {
+  if (!mounted || localProvider || modelsLoading || busy) return;
+  if (!hasKey() || models.length > 0) return;
+  modelsLoading = true;
+  paint();
+  try {
+    await loadModels();
+  } catch (error) {
+    problem = messageOf(error, MODELS_FAILED);
+  } finally {
+    modelsLoading = false;
+    paint();
+  }
+}
+
 /** Switch to the Key tab and focus the field. */
 function openKeySettings() {
   if (!mounted) return;
   paint();
   reveal();
   input?.focus();
+  void noteKeyPanelOpen();
 }
 
 /** Open the Key tab with the reason the last AI call was refused. */
@@ -520,12 +540,14 @@ async function saveKey(value) {
 }
 
 /** Check and save a key on the account, then drop the tab copy.
+ * A full key save never sends the old model: the new key's catalogue may not
+ * list it, and the server then picks saved-if-listed, default, free, or first.
  * @param {string} text */
 async function saveAccountKey(text) {
   const payload = await sendAuthJson({
     method: 'PUT',
     path: KEY_PATH,
-    body: { key: text, model: model || null },
+    body: { key: text, model: null },
     retryOn401: false,
   });
   applyStatus(payload);
@@ -559,7 +581,7 @@ async function saveModel(id) {
   problem = '';
   paint();
   try {
-    if (accountMode() && accountPresent) {
+    if (accountMode() && accountKeyUsable()) {
       const payload = await sendAuthJson({
         method: 'PUT',
         path: KEY_PATH,
@@ -593,6 +615,10 @@ async function removeKey() {
         path: KEY_PATH,
         retryOn401: false,
       }));
+      /* A first sign-in keeps the tab key, so removing the account key must
+         clear that copy too; otherwise it keeps serving AI calls. */
+      storeKey('');
+      storeTabModel('');
     } else {
       storeKey('');
       storeTabModel('');
@@ -698,4 +724,5 @@ export function mountKeySettings(slot, options = {}) {
     void refreshModels();
   });
   paint();
+  void noteKeyPanelOpen();
 }

@@ -146,6 +146,7 @@ Prefer **New → Blueprint** with the committed `render.yaml`; Render reads the 
 | `FIREBASE_PROJECT_ID` | the Firebase project id |
 | `FIREBASE_APP_ID` | the Firebase web app id |
 | `FIREBASE_ADMIN_CREDENTIALS_JSON` | the service-account JSON on one line, prompted by Render; never committed |
+| `USER_KEY_SECRET` | a base64 32-byte secret that seals signed-in users' OpenRouter keys; generate with `python -c "import base64,os;print(base64.b64encode(os.urandom(32)).decode())"` |
 
 Production sets a key so visitors can try the AI before signing up, and that key is rationed (see Configuration); a visitor who runs out is asked for their own free key, which costs nothing.
 

@@ -3,7 +3,7 @@
 
 import { Config } from './config-module.js';
 import { RecipeLog } from './recipe-log-module.js';
-import { aiHeaders, mountKeySettings, needsKey, reportKeyFailure, setAccount, setFreeTriesLeft, showKeyProblem, whenKeyReady } from './openrouter-key.js';
+import { aiHeaders, mountKeySettings, needsKey, noteKeyPanelOpen, reportKeyFailure, setAccount, setFreeTriesLeft, showKeyProblem, whenKeyReady } from './openrouter-key.js';
 import {
   read, addEntries, updateEntries, removeEntry, setGoal, claimBrowserEntries,
   ensureJournalId, sendAuthJson, setJournalId, resetJournalId, wipeJournal,
@@ -70,6 +70,7 @@ function activateTab(name){
   document.title='The Food Journal — '+active.textContent.trim().replace(/^\d{2}/,'');
   centerTab(active);
   render();
+  if(name==='settings') void noteKeyPanelOpen();
 }
 
 /* On a phone the tab bar scrolls sideways, so bring the chosen tab into view.

@@ -8,6 +8,7 @@
    point; the picker modules import these names explicitly. */
 
 import { Config } from './config-module.js';
+import { noteKeyPanelOpen } from './openrouter-key.js';
 
 export const PARSE_ENDPOINT = '/api/parse';
 export const COOK_ENDPOINT = '/api/leftover-alchemist';
@@ -279,6 +280,7 @@ export function setView(view) {
   el.viewSettings.hidden = view !== 'settings';
   document.title = VIEW_TITLES[view] || 'NutriParse';
   if (view === 'journal') journalRenderer();
+  if (view === 'settings') void noteKeyPanelOpen();
 }
 
 /** @type {NodeListOf<HTMLElement>} */ (document.querySelectorAll('.viewtab')).forEach((button) => {

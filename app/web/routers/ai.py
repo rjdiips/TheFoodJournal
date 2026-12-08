@@ -20,6 +20,7 @@ _AI_ERRORS = {
     413: {"model": ApiError},
     415: {"model": ApiError},
     502: {"model": ApiError},
+    503: {"model": ApiError},
 }
 
 
