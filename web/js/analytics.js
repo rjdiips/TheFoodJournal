@@ -4,19 +4,26 @@
    request because Vercel serves /_vercel/insights/script.js only on a
    deployment. */
 
-const w = /** @type {any} */ (window);
-const local =
-  location.protocol === 'file:' ||
-  location.hostname === 'localhost' ||
-  location.hostname === '127.0.0.1';
+const browser =
+  typeof window !== 'undefined' &&
+  typeof document !== 'undefined' &&
+  typeof location !== 'undefined';
 
-if (!local) {
-  w.va = w.va || function () {
-    (w.vaq = w.vaq || []).push(arguments);
-  };
+if (browser) {
+  const w = /** @type {any} */ (window);
+  const local =
+    location.protocol === 'file:' ||
+    location.hostname === 'localhost' ||
+    location.hostname === '127.0.0.1';
 
-  const script = document.createElement('script');
-  script.defer = true;
-  script.src = '/_vercel/insights/script.js';
-  document.head.appendChild(script);
+  if (!local) {
+    w.va = w.va || function () {
+      (w.vaq = w.vaq || []).push(arguments);
+    };
+
+    const script = document.createElement('script');
+    script.defer = true;
+    script.src = '/_vercel/insights/script.js';
+    document.head.appendChild(script);
+  }
 }
