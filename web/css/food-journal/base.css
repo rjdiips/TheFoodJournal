@@ -34,7 +34,7 @@
 }
 
 * { box-sizing: border-box; }
-html { scroll-behavior: smooth; }
+html { scroll-behavior: smooth; scrollbar-gutter: stable; }
 body {
   margin: 0;
   background: var(--paper);
@@ -54,6 +54,31 @@ body::before {
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.8' numOctaves='2'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)'/%3E%3C/svg%3E");
 }
 ::selection { background: #d9dfc8; color: var(--ink); }
+
+/* Custom scrollbar — a 4px ink capsule in a 10px lane. It stays invisible
+   at rest and shows only while the page moves, then leaves once scrolling
+   stops. The lane is always reserved so a longer tab does not shift the
+   page sideways. */
+::-webkit-scrollbar { width: 10px; height: 10px; }
+::-webkit-scrollbar-button { display: none; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb {
+  border: 3px solid transparent;
+  border-radius: 999px;
+  background: transparent;
+  background-clip: content-box;
+}
+html.is-scrolling::-webkit-scrollbar-thumb,
+html.is-scrolling ::-webkit-scrollbar-thumb { background-color: rgba(35, 38, 31, .38); }
+::-webkit-scrollbar-corner { background: transparent; }
+
+/* Firefox has no scrollbar pseudo-elements, so it gets the standard pair.
+   It can draw a thin full-width thumb but not the inset capsule. */
+@supports (-moz-appearance: none) {
+  html { scrollbar-width: thin; scrollbar-color: transparent transparent; }
+  html.is-scrolling { scrollbar-color: rgba(35, 38, 31, .38) transparent; }
+}
+
 button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
 input, textarea, select { font: inherit; color: inherit; }
 input[type="number"] { -moz-appearance: textfield; }

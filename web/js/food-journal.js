@@ -94,6 +94,18 @@ addEventListener('resize',paintNavFades);
 if(document.fonts) document.fonts.ready.then(paintNavFades);
 paintNavFades();
 
+/* The scrollbar paints only while the page moves, wherever the scroll came
+   from — the window or a box inside it. It leaves shortly after the last
+   scroll event. */
+/** @type {ReturnType<typeof setTimeout> | undefined} */
+let scrollIdle;
+document.addEventListener('scroll',()=>{
+  const root=document.documentElement;
+  root.classList.add('is-scrolling');
+  clearTimeout(scrollIdle);
+  scrollIdle=setTimeout(()=>root.classList.remove('is-scrolling'),700);
+},{capture:true,passive:true});
+
 /** @type {NodeListOf<HTMLElement>} */ (document.querySelectorAll('[data-tab]')).forEach(el=>el.addEventListener('click',()=>activateTab(el.dataset.tab)));
 
 async function parseMealText(text){
