@@ -133,6 +133,13 @@ class ImageRequest(BaseModel):
     description: str = ""
 
 
+class KeySaveRequest(BaseModel):
+    """A pasted key, a chosen model, or both. Each route branch validates it."""
+
+    key: str | None = None
+    model: str | None = None
+
+
 # -------------------------------------------------------------- responses
 
 
@@ -235,3 +242,27 @@ class RecipeResponse(BaseModel):
 class ImageResponse(BaseModel):
     image: str
     cached: bool = False
+
+
+class ModelChoice(BaseModel):
+    """One model the saved key can use, trimmed to what the picker shows."""
+
+    id: str
+    name: str
+    free: bool
+
+
+class KeyStatusResponse(BaseModel):
+    """The account key's state; ``models`` only when the key was checked now."""
+
+    present: bool
+    hint: str | None = None
+    model: str | None = None
+    unreadable: bool = False
+    models: list[ModelChoice] | None = None
+
+
+class ModelsResponse(BaseModel):
+    """The catalogue for one key, with no key material in it."""
+
+    models: list[ModelChoice]

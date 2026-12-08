@@ -24,7 +24,7 @@ from .runtime import (
     transport,
 )
 from .web.http import register_api_headers, register_error_handlers
-from .web.routers import ai, auth, health, images, journal, runtime
+from .web.routers import ai, auth, health, images, journal, keys, runtime
 from .web.static import register_static_routes
 
 # Distinguishes "no database injected" from "a caller injected None".
@@ -99,6 +99,7 @@ def create_app(
     application.include_router(journal.router)
     application.include_router(ai.router)
     application.include_router(images.router)
+    application.include_router(keys.router)
     register_static_routes(application)
     return application
 
