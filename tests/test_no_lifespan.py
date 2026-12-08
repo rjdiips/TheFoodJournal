@@ -4,6 +4,7 @@ import json
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 import httpx
 import mongomock
@@ -20,11 +21,18 @@ class NoLifespanTests(unittest.IsolatedAsyncioTestCase):
         self.addCleanup(self.tmp.cleanup)
         self.root = Path(self.tmp.name)
         self.env_file = self.root / ".env"
-        self.env_file.write_text("", encoding="utf-8")
+        self.env_file.write_text("MONGODB_URI=mongodb://stub\n", encoding="utf-8")
         self.mongo_db = mongomock.MongoClient().nutriparse
+        # No injected database: requests must create the client lazily, as the
+        # deployed function does after a cold start.
+        create_client = mock.patch(
+            "app.runtime.store.create_client",
+            side_effect=lambda uri: mongomock.MongoClient(),
+        )
+        create_client.start()
+        self.addCleanup(create_client.stop)
         self.app = create_app(
             settings_provider=SettingsProvider(self.env_file),
-            mongo_db=self.mongo_db,
             image_cache_dir=self.root / "image-cache",
         )
         self.transport = httpx.ASGITransport(app=self.app)
@@ -45,6 +53,7 @@ class NoLifespanTests(unittest.IsolatedAsyncioTestCase):
         response = await self.client.get("/health")
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.json(), {"status": "ok"})
+        self.assertIsNotNone(self.app.state.mongo_client)
 
     async def test_journal_reads_and_writes_without_lifespan(self):
         headers = {"X-Journal-Id": store.DEFAULT_JOURNAL_ID}
@@ -57,6 +66,7 @@ class NoLifespanTests(unittest.IsolatedAsyncioTestCase):
         )
         self.assertEqual(write.status_code, 200)
         self.assertEqual(write.json()["entries"][0]["name"], "Roti")
+        self.assertIsNotNone(self.app.state.mongo_client)
 
     async def test_parse_works_without_lifespan(self):
         env = dict(

@@ -1,9 +1,9 @@
 # Deploy to Vercel Hobby
 
-The app runs as one Vercel Function built from `app/main.py`, with `/assets/*`
-served from the Vercel CDN. MongoDB Atlas and Firebase stay as they are. The
-committed `vercel.json`, `.vercelignore` and `.python-version` are the deployment
-manifest.
+The app runs as one Vercel Function built from `app/main.py`. `/assets/*` is
+served by the same function by default; see [Static assets](#static-assets).
+MongoDB Atlas and Firebase stay as they are. The committed `vercel.json`,
+`.vercelignore` and `.python-version` are the deployment manifest.
 
 ## Hobby limits
 
@@ -20,6 +20,26 @@ Expect **1.5–3 seconds** for the first request after idle, plus network time.
 Warm requests skip that cost. The app lazy-imports `firebase_admin` and
 `uvicorn`, and uses one Mongo client per function instance with
 `maxPoolSize=5`.
+
+## Static assets
+
+Vercel promotes an `app.mount("/assets", StaticFiles(...))` directory to its
+CDN only when the app has no top-level middleware. This app registers one
+(`register_api_headers`) to set headers on `/api` and `/health` responses, so
+assets are served by the function by default.
+
+To opt in to CDN promotion, add a `pyproject.toml` with the complete runtime
+dependencies and this section:
+
+```toml
+[tool.vercel.fastapi.static]
+cdn = true
+```
+
+Vercel's installer prefers `pyproject.toml` over `requirements.txt`, so that
+file becomes the install manifest. Keep the pins in both files identical, or the
+build can install nothing. The default deployment keeps `requirements.txt` as
+the manifest and serves assets from the function.
 
 ## Project setup
 
@@ -76,7 +96,8 @@ before you promote it.
 
 - `GET /health` returns 200 with `{"status":"ok"}`.
 - `/` and `/food-journal.html` load.
-- `/assets/fonts/...` comes from the Vercel CDN, not the function.
+- `/assets/fonts/...` is served. By default it comes from the function, not the
+  CDN.
 - An anonymous journal round trip works: add, edit, delete a row, and set the
   calorie goal.
 - `/api/parse` returns rows and totals.

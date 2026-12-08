@@ -2,6 +2,7 @@
 """FastAPI application factory and server entry point."""
 
 import sys
+import threading
 from contextlib import asynccontextmanager
 from pathlib import Path
 
@@ -81,6 +82,9 @@ def create_app(
     application.state.retry_delays = (
         RETRY_DELAYS if retry_delays is None else tuple(retry_delays)
     )
+    # First-use accessors run in the request thread pool; one lock per app keeps
+    # two cold-start requests from creating two clients.
+    application.state.runtime_lock = threading.RLock()
 
     register_api_headers(application)
     register_error_handlers(application)

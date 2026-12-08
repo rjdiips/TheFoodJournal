@@ -2,6 +2,8 @@
 
 import asyncio
 import tempfile
+import threading
+import time
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -159,6 +161,67 @@ class RuntimeAccessorTests(unittest.TestCase):
             self.assertIs(app.state.mongo_db, fake_db)
         self.assertIsNone(app.state.transport)
         self.assertIs(app.state.mongo_db, fake_db)
+
+
+class RuntimeConcurrencyTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.root = Path(self.tmp.name)
+        self.settings_provider = SettingsProvider(self.root / ".env")
+
+    def _run_together(self, call):
+        results = []
+        barrier = threading.Barrier(2)
+
+        def worker():
+            barrier.wait()
+            results.append(call())
+
+        threads = [threading.Thread(target=worker) for _ in range(2)]
+        for thread in threads:
+            thread.start()
+        for thread in threads:
+            thread.join()
+        return results
+
+    def test_database_creates_one_client_under_concurrent_first_calls(self):
+        created = []
+
+        def slow_create(uri):
+            created.append(uri)
+            time.sleep(0.05)
+            return FakeClient()
+
+        app = make_app(self.root, MONGODB_URI="mongodb://test")
+        with mock.patch(
+            "app.runtime.store.create_client", side_effect=slow_create
+        ):
+            results = self._run_together(lambda: database(app))
+        self.assertEqual(created, ["mongodb://test"])
+        self.assertIs(results[0], results[1])
+
+    def test_transport_creates_one_client_under_concurrent_first_calls(self):
+        created = []
+
+        class SlowAsyncClient:
+            def __init__(self, transport=None):
+                created.append(self)
+                time.sleep(0.05)
+
+            async def aclose(self):
+                pass
+
+        app = create_app(
+            settings_provider=self.settings_provider,
+            http_transport=httpx.MockTransport(
+                lambda request: httpx.Response(200, json={})
+            ),
+        )
+        with mock.patch("app.runtime.httpx.AsyncClient", SlowAsyncClient):
+            results = self._run_together(lambda: transport(app))
+        self.assertEqual(len(created), 1)
+        self.assertIs(results[0], results[1])
 
 
 if __name__ == "__main__":

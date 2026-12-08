@@ -105,7 +105,7 @@ python -m uvicorn app.main:app --reload --port 8100
 
 The repository deploys as one free Render web service backed by MongoDB Atlas M0. No Dockerfile, persistent disk, or server-side AI key is needed.
 
-Vercel Hobby is the alternative host: one FastAPI function from `app/main.py`, `/assets` on the Vercel CDN, 300-second functions, and a normal serverless cold start instead of the Render spin-down. See [docs/vercel.md](docs/vercel.md) for setup, environment variables, checks and the cutover checklist.
+Vercel Hobby is the alternative host: one FastAPI function from `app/main.py`, 300-second functions, and a normal serverless cold start instead of the Render spin-down. Static files are served by the function because the app's top-level middleware disables Vercel's automatic CDN promotion. See [docs/vercel.md](docs/vercel.md) for setup, the CDN opt-in, environment variables, checks and the cutover checklist.
 
 ### MongoDB Atlas
 
