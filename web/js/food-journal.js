@@ -341,8 +341,9 @@ function renderRecipes(recipes, cuisine){
 }
 
 function recipeAddLabel(index){
+  const meal=alchemistMealGroup.meal();
   return 'Add '+RecipeLog.servingPhrase(recipeCards[index].servings)
-    +' to '+alchemistMealGroup.meal()+' →';
+    +(meal?' to '+meal:'')+' →';
 }
 
 function refreshRecipeCards(){
@@ -375,6 +376,12 @@ async function addRecipeToJournal(index, btn){
   /* Capture the meal before the await so the row and the undo copy agree even
      if the chips move while the request is in flight. */
   const meal=alchemistMealGroup.meal();
+  if(!meal){
+    const msg='Choose breakfast, lunch, dinner or snack before you add this idea.';
+    showMealGroupError(msg);
+    alchemistMealGroup.focus();
+    return;
+  }
   addingCards.add(index);
   btn.disabled=true;
   btn.textContent='Adding…';
@@ -412,15 +419,20 @@ function glideTo(target){
 }
 
 document.getElementById('conjureBtn').addEventListener('click',async()=>{
-  const ingredients=/** @type {HTMLTextAreaElement} */ (document.getElementById('alchemistIngredients')).value.trim();
+  const ingredientsInput=/** @type {HTMLTextAreaElement} */ (document.getElementById('alchemistIngredients'));
+  const ingredients=ingredientsInput.value.trim();
   const meal=alchemistMealGroup.meal();
   const cuisine=/** @type {HTMLSelectElement} */ (document.getElementById('alchemistCuisine')).value;
   const btn=/** @type {HTMLButtonElement} */ (document.getElementById('conjureBtn'));
   const status=document.getElementById('alchemistStatus');
   const results=document.getElementById('recipeResults');
-  if(!ingredients){ status.textContent='Give me one ingredient and I’ll start.'; document.getElementById('alchemistIngredients').focus(); return; }
+  clearInlineErrors();
+  status.classList.remove('a-status--error');
+  /* The same field error as Log a meal, not the faint status line. */
+  if(!ingredients){ status.textContent=''; showInlineError(ingredientsInput,'Give me one ingredient and I’ll start.'); ingredientsInput.focus(); return; }
   /* The key prompt depends on the config; do not race an early click. */
   await timeoutReady;
+  const cookWaitMs=waitMillis('cook');
   if(needsKey()){ showKeyProblem('Add a key to create a meal.'); status.textContent='Add a key to create a meal.'; return; }
   btn.disabled=true; btn.innerHTML='<span class="spinner"></span>Creating…';
   status.textContent='Reading the fridge…';
@@ -442,46 +454,100 @@ document.getElementById('conjureBtn').addEventListener('click',async()=>{
     results.removeAttribute('aria-busy');
     /* The cards are gone; do not let a stale batch keep the cuisine notice alive. */
     recipeCards=[];
-    status.textContent=e.name==='AbortError'?'That took too long — the ideas may still be coming. Give it another go.':'That didn’t work — '+e.message;
+    status.classList.add('a-status--error');
+    status.textContent=e.name==='AbortError'
+      ? `That took too long (${Math.round(cookWaitMs/1000)} seconds) — the model may be busy. Give it another go.`
+      : 'Those ideas didn’t come through. '+e.message;
   }finally{ btn.disabled=false; btn.textContent='Create a meal'; }
 });
 
-let toastTid=0;
-function toast(msg,kind='success'){
-  const t=document.getElementById('toast');
-  if(!t) return;
-  t.textContent=msg;
-  t.className='toast show '+(kind==='error'?'error':'success');
-  clearTimeout(toastTid);
-  toastTid=setTimeout(()=>{ t.classList.remove('show'); }, 2500);
+/* Toasts stack in the bottom-left corner, newest at the bottom. A new
+   message goes under the older ones, so the pile empties from the top. */
+const toastTimers=new WeakMap();
+const TOAST_LIMIT=3;
+
+function makeToast(msg,kind){
+  const el=document.createElement('div');
+  el.className='toast '+(kind==='error'?'error':'success');
+  el.setAttribute('role','status');
+  const text=document.createElement('span');
+  text.className='toast__text';
+  text.textContent=msg;
+  const life=document.createElement('i');
+  life.className='toast__life';
+  life.setAttribute('aria-hidden','true');
+  el.append(text,life);
+  return el;
 }
 
-/* The bar offers six seconds to reverse the last write.
+function leaveToast(el,atOnce=false){
+  if(!el || !el.isConnected) return;
+  clearTimeout(toastTimers.get(el));
+  toastTimers.delete(el);
+  el.classList.remove('show');
+  if(atOnce) el.remove();
+  else setTimeout(()=>el.remove(),260);
+}
+
+function pushToast(el,ms){
+  const stack=document.getElementById('toastStack');
+  if(!stack) return;
+  stack.appendChild(el);
+  void el.offsetWidth;
+  el.classList.add('show');
+  toastTimers.set(el,setTimeout(()=>leaveToast(el),ms));
+  if(stack.children.length>TOAST_LIMIT){
+    /* An undo pill carries an action, so a plain receipt leaves first. */
+    const pills=Array.from(stack.children);
+    const victim=pills.find(pill=>!pill.classList.contains('toast--undo'))||pills[0];
+    if(victim) leaveToast(victim,true);
+  }
+}
+
+function toast(msg,kind='success'){
+  pushToast(makeToast(msg,kind),2500);
+}
+
+/* The undo is a toast with one action: it stacks, lasts six seconds and
+   drains. One undo exists at a time, as before.
    Delete-undo re-adds the entry through the server, so it returns with a new id.
    Add-undo removes the row the recipe just created. */
 let undoTid=0;
 let undoEntry=null;
 let undoKind='restore';
+let undoPill=null;
+
 function hideUndo(){
   clearTimeout(undoTid);
-  const bar=document.getElementById('undoBar');
-  bar.hidden=true;
-  bar.classList.remove('is-running');
+  if(undoPill){
+    leaveToast(undoPill,true);
+    undoPill=null;
+  }
 }
+
+function makeUndoToast(label,name){
+  const el=makeToast(label+' '+name,'success');
+  el.classList.add('toast--undo');
+  const action=document.createElement('button');
+  action.type='button';
+  action.className='toast__action';
+  action.textContent='Undo';
+  action.addEventListener('click',()=>{ undoLast(); });
+  el.append(action);
+  return el;
+}
+
 function offerUndo(entry,kind='restore',text){
-  const bar=document.getElementById('undoBar');
+  hideUndo();
   undoEntry=entry;
   undoKind=kind;
-  document.getElementById('undoVerb').textContent=kind==='remove'?'Added':'Deleted';
-  document.getElementById('undoName').textContent=text||('“'+String(entry.name||'')+'”');
-  bar.hidden=false;
-  bar.classList.remove('is-running');
-  void bar.offsetWidth; /* restart the drain so a second delete starts a fresh six seconds */
-  bar.classList.add('is-running');
-  clearTimeout(undoTid);
-  undoTid=setTimeout(hideUndo,6000);
+  const label=kind==='remove'?'Added':'Deleted';
+  undoPill=makeUndoToast(label,text||('“'+String(entry.name||'')+'”'));
+  pushToast(undoPill,6000);
+  undoTid=setTimeout(()=>{ undoEntry=null; hideUndo(); },6000);
 }
-document.getElementById('undoBtn').addEventListener('click',async()=>{
+
+async function undoLast(){
   const entry=undoEntry;
   const kind=undoKind;
   undoEntry=null;
@@ -511,7 +577,7 @@ document.getElementById('undoBtn').addEventListener('click',async()=>{
   }catch(error){
     toast('That didn’t restore. '+error.message,'error');
   }
-});
+}
 
 /* ---------- compose: describe a meal, review the items, save ---------- */
 
@@ -536,6 +602,16 @@ function setParseBusy(busy){
 function updateMealCount(){
   const text=/** @type {HTMLTextAreaElement} */ (document.getElementById('mealText'));
   document.getElementById('mealCount').textContent=String(text.value.length);
+}
+
+/* Fit a textarea to its text. Reset the height first so deleting text shrinks
+   the box again; CSS caps the growth. A hidden panel has no layout box, so
+   leave the height alone until it is shown and filled. */
+/** @param {HTMLTextAreaElement} el */
+function fitTextarea(el){
+  if(el.getClientRects().length===0) return;
+  el.style.height='auto';
+  el.style.height=`${el.scrollHeight+el.offsetHeight-el.clientHeight}px`;
 }
 
 function showParseError(message){
@@ -941,7 +1017,9 @@ function clearParsed(){
   parsedState.editId=null;
   document.getElementById('parsedRows').replaceChildren();
   document.getElementById('parseResult').hidden=true;
-  /** @type {HTMLTextAreaElement} */ (document.getElementById('mealText')).value='';
+  const mealTextEl=/** @type {HTMLTextAreaElement} */ (document.getElementById('mealText'));
+  mealTextEl.value='';
+  fitTextarea(mealTextEl);
   /** @type {HTMLInputElement} */ (document.getElementById('date')).value=today();
   updateMealCount();
   hideParseError();
@@ -1124,14 +1202,17 @@ async function saveParsed(){
 }
 
 const mealText=/** @type {HTMLTextAreaElement} */ (document.getElementById('mealText'));
+fitTextarea(mealText);
 mealText.addEventListener('input',()=>{
   updateMealCount();
+  fitTextarea(mealText);
   if(!document.getElementById('parseError').hidden) hideParseError();
 });
 /** @type {NodeListOf<HTMLElement>} */ (document.querySelectorAll('[data-example]')).forEach(chip=>{
   chip.addEventListener('click',()=>{
     mealText.value=chip.dataset.example||chip.textContent.trim();
     updateMealCount();
+    fitTextarea(mealText);
     mealText.focus();
   });
 });
@@ -1148,6 +1229,7 @@ mealText.addEventListener('input',()=>{
     const ingredients=/** @type {HTMLTextAreaElement} */ (document.getElementById('alchemistIngredients'));
     ingredients.value=chip.dataset.ingredients||'';
     updateCharacterCount(ingredients,'alchemistIngredientsCount');
+    fitTextarea(ingredients);
     ingredients.focus();
   });
 });
@@ -1155,8 +1237,13 @@ function updateCharacterCount(input,countId){
   document.getElementById(countId).textContent=String(input.value.length);
 }
 const alchemistIngredients=/** @type {HTMLTextAreaElement} */ (document.getElementById('alchemistIngredients'));
-alchemistIngredients.addEventListener('input',()=>updateCharacterCount(alchemistIngredients,'alchemistIngredientsCount'));
+alchemistIngredients.addEventListener('input',()=>{
+  updateCharacterCount(alchemistIngredients,'alchemistIngredientsCount');
+  fitTextarea(alchemistIngredients);
+});
 updateCharacterCount(alchemistIngredients,'alchemistIngredientsCount');
+fitTextarea(alchemistIngredients);
+window.addEventListener('resize',()=>{ fitTextarea(mealText); fitTextarea(alchemistIngredients); });
 document.getElementById('parseBtn').addEventListener('click',parseMeal);
 document.getElementById('composeManualBtn').addEventListener('click',manualRow);
 document.getElementById('manualRowBtn').addEventListener('click',manualRow);
@@ -1198,6 +1285,31 @@ function showInlineError(input,msg){
   err.setAttribute('role','alert');
   err.textContent=msg;
   input.parentNode.insertBefore(err,input.nextSibling);
+}
+/* The meal group is a set of buttons, not an input, so it gets its own error
+   helper: the chips turn wine and the reason sits directly under them. */
+function showMealGroupError(msg){
+  const group=document.getElementById('alchemistMeals');
+  if(!group) return;
+  /* Restart the nudge when the writer presses Add again. */
+  group.classList.remove('has-error');
+  void group.offsetWidth;
+  group.classList.add('has-error');
+  let err=document.getElementById('alchemistMealError');
+  if(!err){
+    err=document.createElement('p');
+    err.id='alchemistMealError';
+    err.className='field-error field-error--meal';
+    err.setAttribute('role','alert');
+    group.parentNode.insertBefore(err,group.nextSibling);
+  }
+  err.textContent=msg;
+}
+function clearMealGroupError(){
+  const group=document.getElementById('alchemistMeals');
+  if(group) group.classList.remove('has-error');
+  const err=document.getElementById('alchemistMealError');
+  if(err) err.remove();
 }
 
 function totalsForDate(entries, d){
@@ -1253,7 +1365,9 @@ function editEntry(id){
   activateTab('add');
   logMealGroup.set(entry.meal);
   /** @type {HTMLInputElement} */ (document.getElementById('date')).value=entry.date||today();
-  /** @type {HTMLTextAreaElement} */ (document.getElementById('mealText')).value=entry.name;
+  const mealTextEl=/** @type {HTMLTextAreaElement} */ (document.getElementById('mealText'));
+  mealTextEl.value=entry.name;
+  fitTextarea(mealTextEl);
   updateMealCount();
   renderParsed(
     [{name:entry.name,portion:entry.portion||'',calories:entry.calories,protein:entry.protein,carbs:entry.carbs,fat:entry.fat}],
@@ -1441,12 +1555,16 @@ document.getElementById('saveGoal').addEventListener('click', async ()=>{
   /** @type {HTMLInputElement} */ (document.getElementById('goalInput')).focus();
 }));
 
-/* Each panel keeps its own meal choice. The Create group starts on today's
-   Log choice so the two agree, then they move independently. */
-function bindMealGroup(root, onChange){
+/* Each panel keeps its own meal choice. Log starts on breakfast; Create starts
+   with nothing chosen, so the writer names the meal instead of the page guessing. */
+/**
+ * @param {HTMLElement} root
+ * @param {{initial?: string|null, onChange?: ((meal: string)=>void)|null}} [options]
+ */
+function bindMealGroup(root,{initial='breakfast',onChange=null}={}){
   const chips=/** @type {HTMLElement[]} */ (Array.from(root.querySelectorAll('.meal-chip')));
   const set=(meal)=>chips.forEach(chip=>{
-    const on=chip.dataset.meal===meal;
+    const on=Boolean(meal)&&chip.dataset.meal===meal;
     chip.classList.toggle('active',on);
     chip.setAttribute('aria-pressed',String(on));
   });
@@ -1454,22 +1572,25 @@ function bindMealGroup(root, onChange){
     set(chip.dataset.meal);
     if(onChange) onChange(chip.dataset.meal);
   }));
-  /** @type {HTMLElement | null} */
-  const logActive=document.querySelector('#panel-add .meal-chip.active');
-  set((logActive&&logActive.dataset.meal)||'breakfast');
+  set(initial);
   return {
     set,
+    /* An empty string means the writer has not named a meal yet. */
     meal:()=>{
       const active=chips.find(chip=>chip.classList.contains('active'));
-      return (active&&active.dataset.meal)||'breakfast';
+      return (active&&active.dataset.meal)||'';
     },
+    focus:()=>{ if(chips[0]) chips[0].focus(); },
   };
 }
 
 const logMealGroup=bindMealGroup(/** @type {HTMLElement} */ (document.getElementById('panel-add')));
 const alchemistMealGroup=bindMealGroup(
   /** @type {HTMLElement} */ (document.getElementById('alchemistMeals')),
-  ()=>refreshRecipeCards()
+  {initial:null,onChange:()=>{
+    clearMealGroupError();
+    refreshRecipeCards();
+  }}
 );
 
 const cuisineSelect=/** @type {HTMLSelectElement} */ (document.getElementById('alchemistCuisine'));

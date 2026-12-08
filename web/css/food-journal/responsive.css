@@ -32,14 +32,16 @@
   .recipe-footer { margin-top: 8px; padding-top: 0; }
   .a-form__grid { grid-template-columns: minmax(0, 1fr); }
   .a-grid--head { display: none; }
+  /* One item, four lines: name, portion, then the four numbers. Each label
+     sits above a left-aligned value, so a number never drifts from its label. */
   .a-item {
-    grid-template-columns: repeat(6, minmax(0, 1fr));
+    grid-template-columns: repeat(4, minmax(0, 1fr));
     grid-template-areas:
-      "name name name portion portion remove"
-      "cal cal prot prot carb carb"
-      "fat fat . . . .";
-    gap: 10px 12px;
-    padding: 14px 0;
+      "name name name remove"
+      "portion portion portion portion"
+      "cal prot carb fat";
+    gap: 12px;
+    padding: 16px 0;
   }
   .a-item > .a-cell:nth-child(1) { grid-area: name; }
   .a-item > .a-cell:nth-child(2) { grid-area: portion; }
@@ -47,7 +49,7 @@
   .a-item > .a-cell:nth-child(4) { grid-area: prot; }
   .a-item > .a-cell:nth-child(5) { grid-area: carb; }
   .a-item > .a-cell:nth-child(6) { grid-area: fat; }
-  .a-item > .a-item__remove { grid-area: remove; align-self: end; }
+  .a-item > .a-item__remove { grid-area: remove; align-self: center; }
   .a-cell__label {
     position: static;
     width: auto;
@@ -62,14 +64,35 @@
     letter-spacing: .13em;
     text-transform: uppercase;
   }
+  /* A right-aligned value in a left-aligned label's span reads as the next
+     column's number. The label sits above the value here, so both start left. */
+  .a-cell--num input { text-align: left; }
+  /* The portion has a whole line to itself, so its label is for screen readers
+     only and the value reads like a portion in the History rows. */
+  .a-item > .a-cell:nth-child(2) .a-cell__label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    padding: 0;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+    border: 0;
+  }
+  .a-item > .a-cell:nth-child(2) input {
+    color: var(--text);
+    font-family: var(--serif);
+    font-size: 15px;
+    font-style: italic;
+  }
   .a-cell--name input { font-size: 20px; }
   .a-totals {
-    grid-template-columns: repeat(6, minmax(0, 1fr));
+    grid-template-columns: repeat(4, minmax(0, 1fr));
     grid-template-areas:
-      "label label label label label label"
-      "cal cal prot prot carb carb"
-      "fat fat . . . .";
-    gap: 10px 12px;
+      "label label label label"
+      "cal prot carb fat";
+    gap: 12px;
     padding-top: 18px;
   }
   .a-totals > *:nth-child(1) { grid-area: label; }
@@ -150,7 +173,8 @@
   .a-alch__actions .btn-ink { width: 100%; }
   .suggest-help { left: auto; right: 0; width: min(250px, calc(100vw - 36px)); transform: translate(0, -3px); }
   .suggest-info-wrap:hover .suggest-help, .suggest-info-wrap:focus-within .suggest-help { transform: translate(0, 0); }
-  .toast { left: 14px; right: 14px; bottom: 16px; max-width: none; text-align: center; }
+  .toast-stack { left: 14px; right: 14px; bottom: 16px; align-items: stretch; }
+  .toast-stack .toast { max-width: none; text-align: center; }
   .undo { left: 14px; right: 14px; bottom: 72px; max-width: none; justify-content: center; }
 }
 

@@ -37,3 +37,8 @@ node_modules/
 # Local plans and design notes
 docs/
 .superpowers/
+
+# graphify knowledge-graph outputs (local only)
+graphify-out/
+.vercel
+.env*

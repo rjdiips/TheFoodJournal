@@ -261,6 +261,17 @@
 }
 .meal-chip:hover { border-color: var(--line-2); color: var(--ink); background: var(--paper); transform: translateY(-1px); }
 .meal-chip.active { border-color: var(--ink); color: var(--ink); background: var(--paper); }
+.a-meals.has-error .meal-chip { border-color: var(--wine); color: var(--wine); }
+.a-meals.has-error .meal-chip:focus-visible { outline-color: var(--wine); }
+.a-meals.has-error { animation: meal-nudge .26s ease; }
+@keyframes meal-nudge {
+  0%, 100% { transform: none; }
+  25% { transform: translateX(-2px); }
+  75% { transform: translateX(2px); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .a-meals.has-error { animation: none; }
+}
 .meal-emoji { display: none; }
 
 /* Suggest tooltip */

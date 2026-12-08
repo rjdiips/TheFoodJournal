@@ -537,11 +537,11 @@ function renderMealControl() {
   const field = document.createElement('div');
   field.className = 'field proto-meal-field';
   const label = document.createElement('span');
-  label.textContent = 'Log these under';
+  label.textContent = 'Meal type';
   const wrap = document.createElement('div');
   wrap.className = 'a-meals';
   wrap.setAttribute('role', 'group');
-  wrap.setAttribute('aria-label', 'Meal');
+  wrap.setAttribute('aria-label', 'Meal type');
   MEALS.forEach((meal) => {
     const button = document.createElement('button');
     button.type = 'button';

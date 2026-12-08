@@ -71,6 +71,11 @@ input[type="number"]::-webkit-outer-spin-button { -webkit-appearance: none; marg
   font-size: 13px;
 }
 :focus-visible { outline: 2px solid var(--moss); outline-offset: 3px; }
+/* Text fields show focus with their underline, not a ring around the box. */
+.field input:focus-visible,
+.field textarea:focus-visible,
+.a-cell input:focus-visible,
+.a-search input:focus-visible { outline: none; }
 
 .kicker {
   display: inline-block;
@@ -142,7 +147,9 @@ button:disabled { cursor: not-allowed; opacity: .7; }
 
 /* Underline fields */
 .field { display: block; min-width: 0; }
-.field > span {
+/* :where keeps this at one class + one type, so the per-field flex rules still
+   win, and the error span (a direct child too) keeps its own style. */
+.field > span:where(:not(.field-error)) {
   display: block;
   margin-bottom: 7px;
   color: var(--muted);
@@ -164,20 +171,32 @@ button:disabled { cursor: not-allowed; opacity: .7; }
   font-size: 16px;
   transition: border-color .15s;
 }
-.field textarea { min-height: 86px; resize: vertical; line-height: 1.5; }
+/* The script fits the height to the text, so the drag handle is off. */
+.field textarea { min-height: 86px; max-height: 320px; overflow-y: auto; resize: none; line-height: 1.5; }
 .field input:focus, .field textarea:focus { border-bottom-color: var(--ink); }
 .field input::placeholder, .field textarea::placeholder { color: var(--faint); }
-.field-error { display: block; margin-top: 4px; color: var(--wine); font-family: var(--sans); font-size: 10px; font-weight: 700; }
+.field-error { display: block; margin: 4px 0 0; color: var(--wine); font-family: var(--sans); font-size: 10px; font-weight: 700; }
+.field-error--meal { font-size: 11px; }
 .has-error { border-bottom-color: var(--wine) !important; }
 
-/* Toast */
-.toast {
+/* Toast stack — bottom-left, newest at the bottom, at most three pills.
+   The pile empties from the top, so the other pills stay put. */
+.toast-stack {
   position: fixed;
   z-index: 120;
   left: 24px;
   bottom: 24px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+  pointer-events: none;
+}
+.toast {
+  position: relative;
   max-width: 340px;
   padding: 12px 18px;
+  overflow: hidden;
   border-radius: 999px;
   background: var(--ink);
   color: #f7f5ec;
@@ -188,11 +207,56 @@ button:disabled { cursor: not-allowed; opacity: .7; }
   box-shadow: 0 16px 38px rgba(25, 28, 22, .24);
   opacity: 0;
   pointer-events: none;
-  transform: translateY(8px);
-  transition: opacity .2s, transform .2s;
+  transform: translateX(calc(-100% - 32px));
+  transition: opacity .2s ease-in, transform .24s cubic-bezier(.55, 0, .85, .4);
 }
-.toast.show { opacity: 1; transform: none; }
+.toast.show {
+  opacity: 1;
+  transform: none;
+  transition: opacity .26s ease-out, transform .42s cubic-bezier(.22, .61, .36, 1);
+}
 .toast.error { background: var(--wine); }
+
+/* The undo is a toast with one action. It lasts six seconds and drains. */
+.toast--undo {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding-right: 14px;
+  pointer-events: auto;
+}
+.toast__text { flex: 1 1 auto; }
+.toast__action {
+  flex: 0 0 auto;
+  padding-bottom: 1px;
+  border-bottom: 1px solid #7d8a6a;
+  color: #d9dfc8;
+  font-family: var(--sans);
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+}
+.toast__action:hover { color: #fff; border-color: #fff; }
+.toast__life {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  width: 100%;
+  height: 2px;
+  background: var(--sage);
+  transform-origin: left center;
+}
+.toast.error .toast__life { background: rgba(255, 255, 255, .42); }
+.toast.show .toast__life { animation: toast-life 2.5s linear forwards; }
+.toast--undo.show .toast__life { animation: toast-life 6s linear forwards; }
+@keyframes toast-life { to { transform: scaleX(0); } }
+
+@media (prefers-reduced-motion: reduce) {
+  .toast, .toast.show { transition: none; }
+  .toast.show .toast__life,
+  .toast--undo.show .toast__life { animation: none; }
+}
 
 /* Undo — deletion is immediate, with six seconds to take it back */
 .undo {

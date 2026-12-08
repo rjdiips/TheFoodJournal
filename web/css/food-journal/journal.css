@@ -66,15 +66,23 @@
 .a-editor-note { min-height: 16px; margin: 16px 0 0; color: var(--faint); font-family: var(--sans); font-size: 9.5px; line-height: 1.6; }
 
 /* Create a meal */
-.a-alch { animation: fade .35s ease both; }
+/* Same 6px lead-in as .a-log and .a-goal, so both cards start on one line. */
+.a-alch { padding-top: 6px; animation: fade .35s ease both; }
 .a-alch__grid { display: grid; grid-template-columns: minmax(0, .95fr) minmax(0, 1.05fr); gap: 56px; align-items: start; }
 #panel-alchemist .a-section__head { border-bottom: 0; }
 .a-alch__panel { padding: 26px 28px; border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--cream); box-shadow: var(--shadow-card); }
-.a-alch__panel .field + .field { margin-top: 20px; }
-.a-alch__panel .a-examples + .field { margin-top: 24px; }
 .a-alch__counted-field > span { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
-.a-alch__actions { display: flex; flex-wrap: wrap; align-items: center; gap: 14px; margin-top: 22px; }
+.a-alch__actions { display: flex; flex-wrap: wrap; align-items: center; gap: 14px; margin-top: 16px; }
 .a-status { flex: 1; min-width: 140px; color: var(--faint); font-family: var(--sans); font-size: 9px; line-height: 1.5; }
+/* A failed call reads as a failure. Progress and result copy keep .a-status. */
+.a-status--error {
+  padding: 6px 10px;
+  border-left: 2px solid var(--wine);
+  background: rgba(125, 75, 67, .06);
+  color: var(--wine);
+  font-size: 11px;
+  font-weight: 600;
+}
 .a-alch__results { margin-top: 0; }
 /* Only take up room once there are recipes: an empty block used to leave 38px
    of nothing under the panel, so Create a meal ended further from the footer
@@ -87,8 +95,12 @@
   display: grid;
   grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr);
   gap: 16px;
-  align-items: end;
-  margin-top: 24px;
+  /* Labels on one line, as in the Log card; the controls below them differ in
+     height, so aligning the bottoms would drop the meal label 10px. */
+  align-items: start;
+  margin-top: 22px;
+  padding-top: 18px;
+  border-top: 1px solid var(--line);
 }
 .a-alch__prefs .a-meals { margin-top: 0; }
 .a-alch__cuisine select {
@@ -105,5 +117,7 @@
   cursor: pointer;
 }
 .a-alch__cuisine select:hover { border-color: var(--ink); }
+/* A border change, not the green ring, keeps it in step with the text fields. */
+.a-alch__cuisine select:focus { border-color: var(--ink); outline: none; }
 @media (max-width: 560px) { .a-alch__prefs { grid-template-columns: 1fr; } }
 

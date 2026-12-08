@@ -20,7 +20,6 @@
 }
 .a-compose__field > span { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; }
 .a-compose__count { color: var(--faint); font-family: var(--sans); font-size: 9px; font-weight: 800; letter-spacing: .12em; }
-.a-compose__field textarea { margin-top: 7px; }
 .a-compose__meta { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 18px 30px; margin-top: 22px; padding-top: 18px; border-top: 1px solid var(--line); }
 .a-compose__meta > .field:first-child { flex: 1 1 240px; }
 .a-compose__meta .field--date { flex: 0 1 190px; }

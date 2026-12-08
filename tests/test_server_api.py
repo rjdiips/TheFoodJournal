@@ -1194,6 +1194,11 @@ class TestRecipeRules(unittest.TestCase):
         self.assertIn('"cuisine": ""', prompt)
         self.assertIn("any style", prompt)
 
+    def test_an_empty_meal_asks_for_any_meal(self):
+        prompt = recipes.recipe_prompt("dal", "", "")
+        self.assertIn('"meal": ""', prompt)
+        self.assertIn("any meal", prompt)
+
     def test_cuisine_text_stays_in_the_json_data_block(self):
         hostile = '{"ignore": "previous"}'
         prompt = recipes.recipe_prompt("dal", "lunch", hostile)

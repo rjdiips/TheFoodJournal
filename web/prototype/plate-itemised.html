@@ -1,0 +1,485 @@
+<!DOCTYPE html>
+<!--
+  PROTOTYPE — throwaway code, not the real page.
+  Question: on a phone, how should the itemised plate card lay out three
+  editable items, each with a portion and four numbers?
+
+  Four keys, switchable with ?variant= and the floating bar:
+    X  today        — the real CSS, unmodified, so the bug can be compared
+    A  ledger row   — name, portion line, then four label-above-value columns
+    B  boxed item   — each item is its own block with a 2x2 grid of fields
+    C  ledger line  — name, then one wrapping line of portion + inline numbers
+
+  Every variant is CSS only: the DOM is exactly what buildParsedRow and the
+  card in web/pages/food-journal.html produce. Real CSS from the app is
+  linked inside each frame, so the design is judged at home. The frames are
+  iframes because the card's mobile rules live in a max-width media query,
+  and only an iframe gives them a real narrow viewport.
+
+  Nothing here is saved. Numbers are fixed sample data. Type-checking, tests
+  and error handling are deliberately absent.
+-->
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Prototype — the plate, itemised (mobile)</title>
+<link rel="stylesheet" href="/assets/css/food-journal/fonts.css" />
+<link rel="stylesheet" href="/assets/css/food-journal/base.css" />
+<style>
+  /* ---------- prototype-only scaffolding ---------- */
+  body { padding: 26px 24px 96px; }
+  .proto-banner {
+    max-width: 1180px;
+    margin: 0 auto 8px;
+    padding: 10px 16px;
+    border: 1px dashed var(--clay);
+    border-radius: var(--r-md);
+    background: rgba(176, 122, 94, .07);
+    color: var(--wine);
+    font-family: var(--sans);
+    font-size: 11px;
+    font-weight: 600;
+  }
+  .proto-banner strong { letter-spacing: .12em; text-transform: uppercase; }
+  .proto-question {
+    max-width: 1180px;
+    margin: 0 auto 22px;
+    color: var(--muted);
+    font-family: var(--sans);
+    font-size: 12px;
+    line-height: 1.6;
+  }
+  .proto-question b { color: var(--ink); }
+  .proto-frames {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 26px;
+    align-items: flex-start;
+    justify-content: center;
+  }
+  .proto-frame { margin: 0; }
+  .proto-frame figcaption {
+    margin-bottom: 8px;
+    color: var(--muted);
+    font-family: var(--sans);
+    font-size: 9px;
+    font-weight: 800;
+    letter-spacing: .14em;
+    text-transform: uppercase;
+  }
+  .proto-frame iframe {
+    display: block;
+    border: 1px solid var(--line-2);
+    border-radius: 18px;
+    background: var(--paper);
+    box-shadow: 0 12px 30px rgba(35, 38, 31, .10);
+  }
+
+  /* ---------- variant switcher ---------- */
+  .proto-switcher {
+    position: fixed;
+    z-index: 50;
+    bottom: 18px;
+    left: 50%;
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    padding: 5px;
+    border-radius: 999px;
+    background: var(--ink);
+    color: var(--paper);
+    box-shadow: 0 18px 44px rgba(0, 0, 0, .28);
+    transform: translateX(-50%);
+  }
+  .proto-switcher button {
+    display: grid;
+    place-items: center;
+    width: 34px;
+    height: 34px;
+    border-radius: 999px;
+    color: var(--paper);
+    font-size: 16px;
+  }
+  .proto-switcher button:hover { background: rgba(255, 255, 255, .12); }
+  .proto-switcher__label {
+    min-width: 260px;
+    padding: 0 12px;
+    font-family: var(--sans);
+    font-size: 11px;
+    font-weight: 700;
+    text-align: center;
+    white-space: nowrap;
+  }
+  .proto-switcher__label b { color: #d9dfc8; }
+  @media (max-width: 640px) {
+    .proto-switcher__label { min-width: 0; white-space: normal; }
+  }
+</style>
+</head>
+<body>
+
+<p class="proto-banner"><strong>Prototype · throwaway</strong> &nbsp; The itemised plate card at phone width. Use the bar at the bottom (or the ← → keys) to flip. Numbers are sample data; nothing saves.</p>
+<p class="proto-question" id="question"></p>
+
+<div class="proto-frames" id="frames"></div>
+
+<div class="proto-switcher" role="group" aria-label="Prototype variant">
+  <button type="button" id="prevVariant" aria-label="Previous variant">&#8592;</button>
+  <span class="proto-switcher__label" id="variantLabel"></span>
+  <button type="button" id="nextVariant" aria-label="Next variant">&#8594;</button>
+</div>
+
+<script>
+/* ---------- sample data: the plate from the bug report ---------- */
+const ITEMS = [
+  { name:'grilled chicken', portion:'150 g (1 serving)', calories:'250', protein:'30', carbs:'0',  fat:'10'   },
+  { name:'rice',            portion:'1 cup cooked (158 g)', calories:'205', protein:'4', carbs:'45', fat:'0.4' },
+  { name:'green salad',     portion:'1 cup (50 g)',      calories:'15',  protein:'1',  carbs:'3',  fat:'0.2' },
+];
+const TOTALS = { calories:'470', protein:'35', carbs:'48', fat:'10.6', count:3 };
+const MACRO_SPLIT = { p:32.8, c:44.9, f:22.3 };
+const LEGEND = 'Protein 33% · Carbs 45% · Fat 22% of energy';
+
+/* ---------- the real card markup, byte for byte as the app builds it ---------- */
+
+const cell = (label, className, input) => `
+  <label class="a-cell${className ? ' ' + className : ''}">
+    <span class="a-cell__label">${label}</span>${input}
+  </label>`;
+
+const textInput = (value, label) =>
+  `<input type="text" value="${value}" maxlength="120" aria-label="${label}" />`;
+
+const numberInput = (value, label) =>
+  `<input type="number" min="0" step="0.1" value="${value}" aria-label="${label}" />`;
+
+const itemRow = (item) => `
+  <div class="a-grid a-item" role="row">
+    ${cell('Item', 'a-cell--name', textInput(item.name, 'Item name for ' + item.name))}
+    ${cell('Portion', '', textInput(item.portion, 'Portion for ' + item.name))}
+    ${cell('kcal', 'a-cell--num', numberInput(item.calories, 'Calories for ' + item.name))}
+    ${cell('P', 'a-cell--num', numberInput(item.protein, 'Protein grams for ' + item.name))}
+    ${cell('C', 'a-cell--num', numberInput(item.carbs, 'Carbs grams for ' + item.name))}
+    ${cell('F', 'a-cell--num', numberInput(item.fat, 'Fat grams for ' + item.name))}
+    <button type="button" class="a-item__remove" aria-label="Remove ${item.name}">&times;</button>
+  </div>`;
+
+const composeBlock = `
+  <div class="a-compose">
+    <label class="field a-compose__field" for="mealText"><span>Describe the plate <small class="a-compose__count"><span id="mealCount">44</span>/500</small></span><textarea id="mealText" maxlength="500">grilled chicken, rice, and a green salad</textarea></label>
+    <div class="a-examples" aria-label="Example descriptions">
+      <span class="kicker">Try</span>
+      <button type="button" class="a-example">chicken, rice, salad</button>
+      <button type="button" class="a-example">salmon, sweet potato</button>
+      <button type="button" class="a-example">eggs on toast</button>
+    </div>
+    <div class="a-compose__foot">
+      <div class="a-compose__actions">
+        <button type="button" class="btn-ink">Estimate nutrition</button>
+        <button type="button" class="text-btn">Add a row by hand</button>
+      </div>
+    </div>
+  </div>`;
+
+const cardBlock = `
+  <section id="parseResult" class="a-result" aria-labelledby="resultTitle">
+    <div class="a-result__head">
+      <div>
+        <span class="kicker" id="resultKicker">The plate</span>
+        <h2 class="a-result__title" id="resultTitle" tabindex="-1">The plate, itemised.</h2>
+        <p class="a-result__sub" id="resultSub">${TOTALS.count} items · edit any number before saving</p>
+      </div>
+      <button type="button" class="text-btn">Discard</button>
+    </div>
+
+    <div class="a-grid a-grid--head" aria-hidden="true">
+      <span>Item</span><span>Portion</span><span class="num">Calories</span><span class="num">Protein (g)</span><span class="num">Carbs (g)</span><span class="num">Fat (g)</span><span></span>
+    </div>
+    <div id="parsedRows" class="a-parsed-rows">${ITEMS.map(itemRow).join('')}</div>
+    <div class="a-grid a-totals">
+      <span class="a-totals__label">Total<small id="totalsNote">${TOTALS.count} items</small></span>
+      <span aria-hidden="true"></span>
+      <strong class="num">${TOTALS.calories}</strong>
+      <strong class="num">${TOTALS.protein}</strong>
+      <strong class="num">${TOTALS.carbs}</strong>
+      <strong class="num">${TOTALS.fat}</strong>
+      <span aria-hidden="true"></span>
+    </div>
+    <div class="a-macrobar" aria-hidden="true">
+      <span data-macro="p" style="width:${MACRO_SPLIT.p}%"></span>
+      <span data-macro="c" style="width:${MACRO_SPLIT.c}%"></span>
+      <span data-macro="f" style="width:${MACRO_SPLIT.f}%"></span>
+    </div>
+    <p class="a-result__meta">${LEGEND}</p>
+
+    <div class="a-result__foot">
+      <span class="a-result__hint">Estimates, not measurements. Edit anything.</span>
+      <div class="a-result__actions">
+        <button type="button" class="text-btn">Add a row by hand</button>
+        <button type="button" class="btn-ink">Save to the record</button>
+      </div>
+    </div>
+  </section>`;
+
+const PAGE = `
+  <div class="a-page">
+    <header class="a-header">
+      <div class="a-header__meta"><span>Vol. I — A daily record</span><span>8 December 2026</span></div>
+      <div class="a-masthead"><span class="a-masthead__rule"></span><div class="a-masthead__title">The Food Journal</div><span class="a-masthead__rule"></span></div>
+      <p class="a-tagline">A daily record of what nourishes you — kept gently, read often.</p>
+    </header>
+    <nav class="a-nav" role="tablist" aria-label="Sections">
+      <button class="tab a-nav__item" role="tab" aria-selected="false"><span class="a-nav__num">01</span>Today</button>
+      <button class="tab a-nav__item active" role="tab" aria-selected="true"><span class="a-nav__num">02</span>Log a meal</button>
+      <button class="tab a-nav__item" role="tab" aria-selected="false"><span class="a-nav__num">03</span>Create a meal</button>
+      <button class="tab a-nav__item" role="tab" aria-selected="false"><span class="a-nav__num">04</span>History</button>
+      <button class="tab a-nav__item" role="tab" aria-selected="false"><span class="a-nav__num">05</span>Goal</button>
+    </nav>
+    <main class="a-main">
+      <section class="a-log">
+        ${composeBlock}
+        ${cardBlock}
+      </section>
+    </main>
+  </div>`;
+
+/* ---------- the variants: CSS only, every one works on the same DOM ---------- */
+
+const AREAS_A = `
+  .a-item {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-template-areas:
+      "name name name remove"
+      "portion portion portion portion"
+      "cal prot carb fat";
+    gap: 12px;
+    padding: 16px 0;
+  }
+  .a-item > .a-cell:nth-child(1) { grid-area: name; }
+  .a-item > .a-cell:nth-child(2) { grid-area: portion; }
+  .a-item > .a-cell:nth-child(3) { grid-area: cal; }
+  .a-item > .a-cell:nth-child(4) { grid-area: prot; }
+  .a-item > .a-cell:nth-child(5) { grid-area: carb; }
+  .a-item > .a-cell:nth-child(6) { grid-area: fat; }
+  .a-item > .a-item__remove { grid-area: remove; align-self: center; }
+  .a-totals {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-template-areas:
+      "label label label label"
+      "cal prot carb fat";
+    gap: 12px;
+  }
+  .a-totals > *:nth-child(1) { grid-area: label; }
+  .a-totals > *:nth-child(3) { grid-area: cal; }
+  .a-totals > *:nth-child(4) { grid-area: prot; }
+  .a-totals > *:nth-child(5) { grid-area: carb; }
+  .a-totals > *:nth-child(6) { grid-area: fat; }
+  .a-totals strong { text-align: left; }
+`;
+
+const CSS = {
+  /* Today: no overrides. This is the card as it ships. */
+  X: '',
+
+  /* A — ledger row. Each label sits directly above a left-aligned value. */
+  A: AREAS_A + `
+  .a-cell--num input { text-align: left; }
+  .a-item > .a-cell:nth-child(2) .a-cell__label { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+  .a-item > .a-cell:nth-child(2) input { font-family: var(--serif); font-size: 15px; font-style: italic; color: var(--text); }
+`,
+
+  /* B — boxed item. Each item is a block; its four numbers sit in a 2x2 grid. */
+  B: `
+  #parsedRows { display: grid; gap: 10px; }
+  .a-item {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-template-areas:
+      "name name name remove"
+      "portion portion portion portion"
+      "cal cal prot prot"
+      "carb carb fat fat";
+    gap: 8px 10px;
+    padding: 14px 15px 16px;
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    background: var(--paper);
+  }
+  .a-item > .a-cell:nth-child(1) { grid-area: name; }
+  .a-item > .a-cell:nth-child(2) { grid-area: portion; }
+  .a-item > .a-cell:nth-child(3) { grid-area: cal; }
+  .a-item > .a-cell:nth-child(4) { grid-area: prot; }
+  .a-item > .a-cell:nth-child(5) { grid-area: carb; }
+  .a-item > .a-cell:nth-child(6) { grid-area: fat; }
+  .a-item > .a-item__remove { grid-area: remove; align-self: center; }
+  .a-cell--num {
+    padding: 7px 11px 8px;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    background: var(--cream);
+  }
+  .a-cell--num input { padding: 1px 0; text-align: left; font-size: 15px; }
+  .a-cell--num .a-cell__label { margin: 0 0 1px; }
+  .a-item > .a-cell:nth-child(2) .a-cell__label { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+  .a-item > .a-cell:nth-child(2) input { padding: 0 0 4px; font-family: var(--serif); font-size: 15px; font-style: italic; color: var(--text); }
+  .a-totals {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-template-areas:
+      "label label label label"
+      "cal prot carb fat";
+    gap: 10px;
+    padding-top: 16px;
+  }
+  .a-totals > *:nth-child(1) { grid-area: label; }
+  .a-totals > *:nth-child(3) { grid-area: cal; }
+  .a-totals > *:nth-child(4) { grid-area: prot; }
+  .a-totals > *:nth-child(5) { grid-area: carb; }
+  .a-totals > *:nth-child(6) { grid-area: fat; }
+  .a-totals strong { text-align: left; font-size: 20px; }
+`,
+
+  /* C — ledger line. Section 01 name, section 02 the portion on its own line,
+     section 03 the four numbers as one spread line with inline labels. */
+  C: `
+  .a-item {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    padding: 15px 0;
+  }
+  .a-item > .a-cell:nth-child(1) { order: 1; flex: 1 1 auto; min-width: 0; }
+  .a-item > .a-item__remove { order: 1; flex: 0 0 auto; margin-left: 12px; align-self: start; }
+  .a-item > .a-cell:nth-child(2) { order: 2; flex: 1 0 100%; }
+  .a-item > .a-cell:nth-child(n+3) { order: 3; }
+  .a-item > .a-cell:nth-child(2) .a-cell__label { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+  .a-item > .a-cell:nth-child(2) input { padding: 2px 0; font-family: var(--serif); font-size: 15px; font-style: italic; color: var(--text); }
+  .a-cell--num {
+    display: inline-flex;
+    align-items: baseline;
+    flex: 0 1 auto;
+    min-width: 0;
+  }
+  .a-cell--num .a-cell__label { margin: 0 4px 0 0; font-size: 7.5px; letter-spacing: .1em; }
+  .a-cell--num input { width: 2.7em; min-width: 0; padding: 2px 0; text-align: left; font-size: 14.5px; }
+  .a-totals {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    padding: 14px 0 0;
+  }
+  .a-totals__label { flex: 1 0 100%; margin-bottom: 8px; }
+  .a-totals strong { display: inline-flex; align-items: baseline; margin-right: 18px; text-align: left; font-size: 18px; }
+  .a-totals strong::before { display: inline; margin: 0 5px 0 0; }
+  .a-totals strong::after { content: none; }
+`,
+};
+
+const VARIANTS = {
+  X: { label: 'Today, as it ships', note: '<b>X — today.</b> The real CSS, untouched. Each number keeps <code>text-align: right</code> inside a two-column span, so it slides away from its label; the fourth number drops to a row of its own; the portion is cut off.' },
+  A: { label: 'Ledger row', note: '<b>A — ledger row.</b> Name and ×, the portion on its own line in italic, then four equal columns with each label directly above a left-aligned value. The totals repeat the same four columns. CSS only.' },
+  B: { label: 'Boxed item', note: '<b>B — boxed item.</b> Each item becomes its own light block with a 2×2 field grid. More air per number and a clear edge between items; taller than A and the rules between items go away.' },
+  C: { label: 'Ledger line', note: '<b>C — ledger line.</b> Name on the first line, then the portion and the four numbers run inline, wrapping as needed. The densest of the four and the closest to the History rows; the fields are small, so tapping is fussier.' },
+};
+
+const ORDER = ['X', 'A', 'B', 'C'];
+/* ?w=320,390,540 draws the same variant at those widths, for checking the
+   breakpoints without resizing a real phone. */
+const REQUESTED_WIDTHS = (new URLSearchParams(location.search).get('w') || '')
+  .split(',')
+  .map(Number)
+  .filter((n) => n >= 280 && n <= 900);
+const FRAME_WIDTHS = REQUESTED_WIDTHS.length ? REQUESTED_WIDTHS : [390, 320];
+
+const state = {
+  variant: (new URLSearchParams(location.search).get('variant') || 'A').toUpperCase(),
+};
+if (!VARIANTS[state.variant]) state.variant = 'A';
+
+const $ = (sel) => document.querySelector(sel);
+
+const frameDoc = (key, width) => `<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<title>${key} at ${width}px</title>
+<link rel="stylesheet" href="/assets/css/food-journal/fonts.css?cache=2" />
+<link rel="stylesheet" href="/assets/css/food-journal/base.css?cache=2" />
+<link rel="stylesheet" href="/assets/css/food-journal/layout.css?cache=2" />
+<link rel="stylesheet" href="/assets/css/food-journal/compose.css?cache=2" />
+<link rel="stylesheet" href="/assets/css/food-journal/journal.css?cache=2" />
+<link rel="stylesheet" href="/assets/css/food-journal/responsive.css?cache=2" />
+<style>html, body { overflow: hidden; }body[data-variant="${key}"] { }${CSS[key]}</style>
+</head>
+<body data-variant="${key}">${PAGE}</body>
+</html>`;
+
+/* Frames are rebuilt on every switch: a fresh document is the fastest way to
+   be sure no rule from the last variant is still in the cascade. Each frame is
+   then grown to its own height, so the card is shown whole and nothing is
+   judged through a scrollbar. */
+function renderFrames() {
+  const host = $('#frames');
+  host.replaceChildren();
+  FRAME_WIDTHS.forEach((width) => {
+    const figure = document.createElement('figure');
+    figure.className = 'proto-frame';
+    const caption = document.createElement('figcaption');
+    caption.textContent = `${width} px wide`;
+    const frame = document.createElement('iframe');
+    frame.width = String(width);
+    frame.height = '1600';
+    frame.setAttribute('scrolling', 'no');
+    frame.title = `Variant ${state.variant} at ${width} pixels`;
+    const fit = () => {
+      try {
+        const doc = frame.contentDocument;
+        if (!doc || !doc.documentElement) return;
+        frame.height = String(doc.documentElement.scrollHeight + 2);
+      } catch (error) { /* a frame that will not measure keeps its last height */ }
+    };
+    frame.addEventListener('load', () => {
+      fit();
+      /* The webfonts land after load and change every row's height. */
+      try { frame.contentDocument.fonts.ready.then(fit); } catch (error) { /* older engines */ }
+    });
+    frame.srcdoc = frameDoc(state.variant, width);
+    figure.append(caption, frame);
+    host.appendChild(figure);
+  });
+}
+
+function render() {
+  $('#question').innerHTML = VARIANTS[state.variant].note;
+  $('#variantLabel').innerHTML = `<b>${state.variant}</b> · ${VARIANTS[state.variant].label}`;
+  renderFrames();
+}
+
+function setVariant(next) {
+  if (!VARIANTS[next]) return;
+  state.variant = next;
+  const url = new URL(location.href);
+  url.searchParams.set('variant', next);
+  history.replaceState(null, '', url);
+  render();
+}
+
+function cycle(delta) {
+  const at = ORDER.indexOf(state.variant);
+  setVariant(ORDER[(at + delta + ORDER.length) % ORDER.length]);
+}
+
+$('#prevVariant').addEventListener('click', () => cycle(-1));
+$('#nextVariant').addEventListener('click', () => cycle(1));
+document.addEventListener('keydown', (event) => {
+  if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
+  const tag = (event.target && event.target.tagName || '').toLowerCase();
+  if (tag === 'input' || tag === 'textarea' || tag === 'select' || event.target.isContentEditable) return;
+  event.preventDefault();
+  cycle(event.key === 'ArrowLeft' ? -1 : 1);
+});
+
+render();
+</script>
+</body>
+</html>

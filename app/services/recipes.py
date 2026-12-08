@@ -40,8 +40,9 @@ def recipe_prompt(ingredients, meal, cuisine):
         "Do not use filler, jokes, or a single summary sentence as the instructions. "
         "For each recipe, give the number of servings and approximate per-serving "
         "calories/protein/carbs/fat. "
-        "Favour dishes that suit the meal named in the data. When a cuisine is named, "
-        "keep the dishes within it; when it is empty, any style is welcome. "
+        "Favour dishes that suit the meal named in the data; when it is empty, any meal "
+        "is welcome. When a cuisine is named, keep the dishes within it; when it is "
+        "empty, any style is welcome. "
         'Return JSON only: {"recipes":[{"title":string,"description":string,"ingredients_used":[string],'
         '"pantry_extras":[string],"steps":[string],"servings":number,"nutrition":{"calories":number,'
         '"protein":number,"carbs":number,"fat":number}}]}.\n'

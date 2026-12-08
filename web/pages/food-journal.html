@@ -103,7 +103,7 @@
         </div>
 
         <div class="a-compose">
-          <label class="field a-compose__field" for="mealText"><span>Describe the plate <small class="a-compose__count"><span id="mealCount">0</span>/500</small></span><textarea id="mealText" rows="3" maxlength="500" placeholder="e.g. grilled chicken, rice, and a green salad"></textarea></label>
+          <label class="field a-compose__field" for="mealText"><span>Describe the plate <small class="a-compose__count"><span id="mealCount">0</span>/500</small></span><textarea id="mealText" maxlength="500" placeholder="e.g. grilled chicken, rice, and a green salad"></textarea></label>
           <div class="a-examples" aria-label="Example descriptions">
             <span class="kicker">Try</span>
             <button type="button" class="a-example" data-example="grilled chicken, rice, and a green salad">chicken, rice, salad</button>
@@ -112,8 +112,8 @@
           </div>
           <div class="a-compose__meta">
             <div class="field">
-              <span>Meal</span>
-              <div class="a-meals" role="group" aria-label="Meal">
+              <span>Meal type</span>
+              <div class="a-meals" role="group" aria-label="Meal type">
                 <button type="button" class="meal-chip active" aria-pressed="true" data-meal="breakfast" title="Breakfast"><span class="meal-emoji" aria-hidden="true">🍳</span><span>Breakfast</span></button>
                 <button type="button" class="meal-chip" aria-pressed="false" data-meal="lunch" title="Lunch"><span class="meal-emoji" aria-hidden="true">🥗</span><span>Lunch</span></button>
                 <button type="button" class="meal-chip" aria-pressed="false" data-meal="dinner" title="Dinner"><span class="meal-emoji" aria-hidden="true">🍽️</span><span>Dinner</span></button>
@@ -263,12 +263,12 @@
             </div>
             <div class="a-alch__prefs">
               <div class="field a-alch__meal-field">
-                <span>Log these under</span>
-                <div id="alchemistMeals" class="a-meals" role="group" aria-label="Meal for these recipes">
-                  <button type="button" class="meal-chip active" aria-pressed="true" data-meal="breakfast"><span class="meal-emoji" aria-hidden="true">🍳</span><span>Breakfast</span></button>
-                  <button type="button" class="meal-chip" aria-pressed="false" data-meal="lunch"><span class="meal-emoji" aria-hidden="true">🥗</span><span>Lunch</span></button>
-                  <button type="button" class="meal-chip" aria-pressed="false" data-meal="dinner"><span class="meal-emoji" aria-hidden="true">🍽️</span><span>Dinner</span></button>
-                  <button type="button" class="meal-chip" aria-pressed="false" data-meal="snack"><span class="meal-emoji" aria-hidden="true">🍎</span><span>Snack</span></button>
+                <span>Meal type</span>
+                <div id="alchemistMeals" class="a-meals" role="group" aria-label="Meal type">
+                  <button type="button" class="meal-chip" aria-pressed="false" data-meal="breakfast" title="Breakfast"><span class="meal-emoji" aria-hidden="true">🍳</span><span>Breakfast</span></button>
+                  <button type="button" class="meal-chip" aria-pressed="false" data-meal="lunch" title="Lunch"><span class="meal-emoji" aria-hidden="true">🥗</span><span>Lunch</span></button>
+                  <button type="button" class="meal-chip" aria-pressed="false" data-meal="dinner" title="Dinner"><span class="meal-emoji" aria-hidden="true">🍽️</span><span>Dinner</span></button>
+                  <button type="button" class="meal-chip" aria-pressed="false" data-meal="snack" title="Snack"><span class="meal-emoji" aria-hidden="true">🍎</span><span>Snack</span></button>
                 </div>
               </div>
               <label class="field a-alch__cuisine" for="alchemistCuisine">
@@ -341,13 +341,7 @@
   <footer class="a-footer"><p>&ldquo;The record is not the meal.&rdquo;</p><span>The Food Journal &middot; Meals, noted</span></footer>
 </div>
 
-<div id="toast" class="toast" aria-live="polite" aria-atomic="true"></div>
-
-<div id="undoBar" class="undo" hidden>
-  <span class="undo__text" aria-live="polite"><span id="undoVerb">Deleted</span> <em id="undoName"></em></span>
-  <button id="undoBtn" class="text-btn" type="button">Undo</button>
-  <i class="undo__timer" aria-hidden="true"></i>
-</div>
+<div id="toastStack" class="toast-stack" role="region" aria-label="Notifications"></div>
 
 <script type="module" src="/assets/js/food-journal.js"></script>
 </body>
