@@ -469,7 +469,7 @@ document.getElementById('conjureBtn').addEventListener('click',async()=>{
     status.classList.add('a-status--error');
     status.textContent=e.name==='AbortError'
       ? `That took too long (${Math.round(cookWaitMs/1000)} seconds) — the model may be busy. Give it another go.`
-      : 'Those ideas didn’t come through. '+e.message;
+      : 'The dishes didn’t make it. '+e.message;
   }finally{ btn.disabled=false; btn.textContent='Create a meal'; }
 });
 
