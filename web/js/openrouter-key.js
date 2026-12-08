@@ -14,6 +14,7 @@
 
 import { sendAuthJson } from './journal-store.js';
 import {
+  filterModels,
   needsOwnKey,
   pickDefaultModel,
   rankModels,
@@ -37,6 +38,9 @@ const UNREADABLE = 'Your saved key could not be read. Replace it.';
 const KEY_FAILED = 'That key didn’t work. Check it and try again.';
 const MODELS_FAILED = 'Could not load your models. Try again.';
 const PROBE_FAILED = 'Could not check your saved key. Try again.';
+const MODEL_REFRESH = 'Refresh list';
+const MODEL_LOADING = 'Loading models…';
+const MODEL_PENDING = 'Choose a model after saving your key.';
 
 const trimmed = (value) => String(value || '').trim();
 
@@ -77,6 +81,12 @@ function readTabModel() {
 /** @type {HTMLElement | null} */ let note = null;
 /** @type {HTMLElement | null} */ let keyHint = null;
 /** @type {HTMLElement | null} */ let tries = null;
+/** @type {HTMLElement | null} */ let modelBlock = null;
+/** @type {HTMLInputElement | null} */ let modelSearch = null;
+/** @type {HTMLSelectElement | null} */ let modelSelect = null;
+/** @type {HTMLElement | null} */ let modelHint = null;
+/** @type {HTMLButtonElement | null} */ let modelRefresh = null;
+/** @type {boolean} */ let modelsLoading = false;
 /** @type {() => void} */ let reveal = () => {};
 /** @type {string} */ let problem = '';
 
@@ -301,6 +311,53 @@ function setNote(text, tone = '') {
   note.hidden = !text;
 }
 
+/** One optgroup of the model picker. @param {string} label
+ * @param {Array<{id: string, name: string, free?: boolean}>} list
+ * @param {string} current @returns {HTMLOptGroupElement} */
+function modelGroup(label, list, current) {
+  const group = document.createElement('optgroup');
+  group.label = label;
+  for (const entry of list) {
+    const option = document.createElement('option');
+    option.value = entry.id;
+    option.textContent = entry.name || entry.id;
+    option.selected = entry.id === current;
+    group.append(option);
+  }
+  return group;
+}
+
+/* The picker follows the key in force: hidden without one, and always filtered
+   by the search box. The selected option is the model the next call will use. */
+function paintModels() {
+  if (!modelBlock) return;
+  const saved = hasKey();
+  modelBlock.hidden = !saved;
+  if (!saved) return;
+
+  const query = modelSearch ? modelSearch.value : '';
+  const matches = filterModels(models, query);
+  const current = getModel();
+  const free = matches.filter((entry) => entry.free);
+  const paid = matches.filter((entry) => !entry.free);
+  if (modelSelect) {
+    modelSelect.replaceChildren(
+      modelGroup('Free', free, current),
+      modelGroup('Paid', paid, current),
+    );
+    modelSelect.disabled = busy || modelsLoading;
+  }
+  if (modelSearch) modelSearch.disabled = busy || modelsLoading;
+  if (modelRefresh) modelRefresh.disabled = busy || modelsLoading;
+  if (!modelHint) return;
+  if (models.length === 0) modelHint.textContent = MODEL_PENDING;
+  else if (matches.length === 0) {
+    modelHint.textContent = `No model matches "${trimmed(query)}"`;
+  } else {
+    modelHint.textContent = `${matches.length} models · free ones first`;
+  }
+}
+
 function paint() {
   if (!mounted) return;
   const accountKey = accountMode() && accountPresent;
@@ -330,6 +387,7 @@ function paint() {
         ? `${freeTries} free AI tries included today.`
         : `${triesLeft} of ${freeTries} free AI tries left today.`;
   }
+  paintModels();
   if (problem) {
     setNote(problem, 'bad');
     return;
@@ -343,6 +401,24 @@ function paint() {
     return;
   }
   setNote(accountKey ? ACCOUNT_NOTE : TAB_NOTE, 'ok');
+}
+
+/** Reload the model list for the key in force, with its own busy label. */
+async function refreshModels() {
+  if (!modelRefresh || modelsLoading || busy) return;
+  modelsLoading = true;
+  problem = '';
+  modelRefresh.textContent = MODEL_LOADING;
+  paint();
+  try {
+    await loadModels();
+  } catch (error) {
+    problem = messageOf(error, MODELS_FAILED);
+  } finally {
+    modelsLoading = false;
+    modelRefresh.textContent = MODEL_REFRESH;
+    paint();
+  }
 }
 
 /** Switch to the Key tab and focus the field. */
@@ -556,6 +632,14 @@ export function mountKeySettings(slot, options = {}) {
       <p class="npkey-hint npkey-keyhint" hidden></p>
       <p class="npkey-hint">
         <a href="https://openrouter.ai/keys" target="_blank" rel="noopener">Get a free key on OpenRouter</a>.</p>
+      <div class="npkey-model" hidden>
+        <label class="npkey-field"><span>Model</span>
+          <input type="search" class="npkey-model-search" placeholder="Search models" autocomplete="off" />
+        </label>
+        <select class="npkey-model-select" size="6" aria-label="OpenRouter model"></select>
+        <p class="npkey-hint npkey-model-hint"></p>
+        <button type="button" class="text-btn npkey-model-refresh">Refresh list</button>
+      </div>
       <p class="npkey-note" id="npKeyNote" role="status" hidden></p>
       <div class="npkey-foot">
         <button type="submit" class="npkey-save">Save key</button>
@@ -575,6 +659,11 @@ export function mountKeySettings(slot, options = {}) {
   forget = /** @type {HTMLButtonElement} */ (panel.querySelector('.npkey-forget'));
   save = /** @type {HTMLButtonElement} */ (panel.querySelector('.npkey-save'));
   adopt = /** @type {HTMLButtonElement} */ (panel.querySelector('.npkey-adopt'));
+  modelBlock = /** @type {HTMLElement} */ (panel.querySelector('.npkey-model'));
+  modelSearch = /** @type {HTMLInputElement} */ (panel.querySelector('.npkey-model-search'));
+  modelSelect = /** @type {HTMLSelectElement} */ (panel.querySelector('.npkey-model-select'));
+  modelHint = /** @type {HTMLElement} */ (panel.querySelector('.npkey-model-hint'));
+  modelRefresh = /** @type {HTMLButtonElement} */ (panel.querySelector('.npkey-model-refresh'));
 
   panel.querySelector('form')?.addEventListener('submit', (event) => {
     event.preventDefault();
@@ -593,6 +682,15 @@ export function mountKeySettings(slot, options = {}) {
   });
   adopt?.addEventListener('click', () => {
     void saveKey(getKey());
+  });
+  const search = modelSearch;
+  search?.addEventListener('input', () => paintModels());
+  const select = modelSelect;
+  select?.addEventListener('change', () => {
+    void saveModel(select.value);
+  });
+  modelRefresh?.addEventListener('click', () => {
+    void refreshModels();
   });
   paint();
 }
