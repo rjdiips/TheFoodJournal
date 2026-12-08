@@ -29,6 +29,9 @@ function element() {
     addEventListener(type, fn) { this.listeners[type] = fn; },
     append() {},
     replaceChildren() {},
+    setAttribute() {},
+    getAttribute() { return null; },
+    removeAttribute() {},
     querySelector: () => null,
   };
 }
@@ -46,10 +49,17 @@ function fakePanel() {
     '.npkey-save': element(),
     '.npkey-adopt': element(),
     '.npkey-model': element(),
+    '.npkey-model-name': element(),
+    '.npkey-model-id': element(),
+    '.npkey-model-badge': element(),
+    '.npkey-model-why': element(),
+    '.npkey-model-open': element(),
+    '.npkey-sheet': element(),
     '.npkey-model-search': element(),
-    '.npkey-model-select': element(),
-    '.npkey-model-hint': element(),
+    '.npkey-model-list': element(),
     '.npkey-model-refresh': element(),
+    '.npkey-sheet__close': element(),
+    '.npkey-sheet__backdrop': element(),
   };
   return {
     className: '',
@@ -58,6 +68,9 @@ function fakePanel() {
     replaceChildren() {},
     append() {},
     addEventListener() {},
+    setAttribute() {},
+    getAttribute() { return null; },
+    removeAttribute() {},
     querySelector: (selector) => nodes[selector] || null,
   };
 }

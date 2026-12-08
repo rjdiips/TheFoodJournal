@@ -44,10 +44,9 @@
   box-shadow: 0 0 0 3px rgba(15, 101, 88, .12);
 }
 
-/* The Food Journal draws fields as underlines, so the key and the model search
-   follow its form. */
-.a-settings .npkey-field input,
-.a-settings .npkey-model-search {
+/* The Food Journal draws fields as underlines, so the key input follows its
+   form. The model search lives in the sheet, which keeps its boxed style. */
+.a-settings .npkey-field input {
   padding: 9px 2px 10px;
   border: 0;
   border-bottom: 1px solid var(--line-2);
@@ -56,8 +55,7 @@
   color: var(--ink);
   font-size: 13px;
 }
-.a-settings .npkey-field input:focus,
-.a-settings .npkey-model-search:focus {
+.a-settings .npkey-field input:focus {
   border-bottom-color: var(--ink);
   box-shadow: none;
 }
@@ -114,31 +112,216 @@
 .npkey-forget:focus-visible,
 .npkey-adopt:focus-visible { outline: 2px solid var(--accent, var(--olive, #0f6558)); outline-offset: 2px; }
 
-/* The model picker is a search field and a short list under the key field. */
+/* The model picker is a card for the chosen model. The full list opens in a
+   sheet, and the deployment's default model carries the "optimal" mark. */
 .npkey-model { margin-top: 20px; }
-.npkey-field .npkey-model-search {
-  font-family: var(--sans);
-  font-size: 12.5px;
-  letter-spacing: 0;
+.npkey-model-card {
+  padding: 16px;
+  border: 1px solid var(--line-strong, var(--line-2, #d2d7df));
+  border-radius: var(--r-md, var(--radius, 8px));
+  background: var(--cream, var(--surface, #fff));
 }
-.npkey-model-select {
+/* The recommendation sits under the card, so the card holds only the chosen
+   model and the action that changes it. */
+.npkey-model-opt {
+  margin-top: 10px;
+  padding: 0 4px;
+}
+.npkey-model-badge {
+  display: inline-flex;
+  align-items: center;
+  margin: 0 0 8px;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: rgba(111, 125, 97, .14);
+  color: var(--olive, var(--accent, #5b6a4e));
+  font-size: 8.5px;
+  font-weight: 800;
+  letter-spacing: .1em;
+  line-height: 1.5;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+.npkey-model-name {
   display: block;
+  margin-top: 0;
+  color: var(--ink);
+  font-family: var(--serif, var(--sans));
+  font-size: 21px;
+  font-weight: 500;
+  letter-spacing: -.02em;
+  line-height: 1.15;
+}
+.npkey-model-id {
+  display: block;
+  margin-top: 3px;
+  color: var(--faint, var(--muted, #6b6f64));
+  font-family: var(--mono, ui-monospace, Consolas, monospace);
+  font-size: 10.5px;
+  overflow-wrap: anywhere;
+}
+.npkey-model-why {
+  margin: 0;
+  color: var(--text, var(--ink-2, #4a4f45));
+  font-size: 12px;
+  line-height: 1.55;
+}
+.npkey-model-why b { color: var(--ink); }
+.npkey-model-use {
+  padding: 0;
+  border: 0;
+  border-bottom: 1px solid currentColor;
+  background: none;
+  color: var(--olive, var(--accent, #5b6a4e));
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+.npkey-model-open {
+  margin-top: 12px;
+  padding: 2px 0;
+  border: 0;
+  border-bottom: 1px solid var(--line-2, var(--line-strong, #d2d7df));
+  background: none;
+  color: var(--muted);
+  font-family: var(--sans);
+  font-size: 9.5px;
+  font-weight: 800;
+  letter-spacing: .12em;
+  text-transform: uppercase;
+  cursor: pointer;
+  transition: color .15s, border-color .15s;
+}
+.npkey-model-open:hover { color: var(--ink); border-color: var(--ink); }
+.npkey-model-open:focus-visible,
+.npkey-model-use:focus-visible {
+  outline: 2px solid var(--olive, var(--accent, #0f6558));
+  outline-offset: 2px;
+}
+
+.npkey-sheet {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: grid;
+  place-items: end center;
+}
+.npkey-sheet[hidden] { display: none; }
+.npkey-sheet__backdrop {
+  position: absolute;
+  inset: 0;
+  background: rgba(20, 24, 32, .45);
+}
+.npkey-sheet__panel {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: min(460px, 100%);
+  max-height: 82vh;
+  padding: 18px;
+  border-radius: 18px 18px 0 0;
+  background: var(--cream, var(--surface, #fff));
+  box-shadow: 0 20px 56px rgba(20, 24, 32, .25);
+}
+@media (min-width: 640px) {
+  .npkey-sheet { place-items: center; }
+  .npkey-sheet__panel { border-radius: 18px; }
+}
+.npkey-sheet__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.npkey-sheet__head strong {
+  color: var(--ink);
+  font-family: var(--serif, var(--sans));
+  font-size: 19px;
+  font-weight: 500;
+}
+.npkey-sheet__close {
+  padding: 0;
+  border: 0;
+  border-bottom: 1px solid currentColor;
+  background: none;
+  color: var(--muted);
+  font-family: var(--sans);
+  font-size: 11px;
+  cursor: pointer;
+}
+.npkey-sheet .npkey-model-search {
   width: 100%;
-  max-height: 220px;
-  margin-top: 8px;
-  padding: 6px;
+  margin-top: 14px;
+  padding: 9px 11px;
   border: 1px solid var(--line-strong, var(--line-2, #d2d7df));
   border-radius: var(--radius, var(--r-md, 8px));
   background: var(--surface, var(--cream, #fff));
   color: var(--ink);
   font-family: var(--sans);
-  font-size: 12px;
+  font-size: 12.5px;
+  letter-spacing: 0;
 }
-.npkey-model-select optgroup { color: var(--muted); font-weight: 700; }
-.npkey-model-select option { color: var(--ink); font-weight: 400; }
-.npkey-model-hint { margin: 6px 0 0; }
+.npkey-sheet .npkey-model-search:focus {
+  outline: none;
+  border-color: var(--olive, var(--accent, #0f6558));
+  box-shadow: 0 0 0 3px rgba(15, 101, 88, .12);
+}
+.npkey-model-list {
+  display: grid;
+  gap: 2px;
+  max-height: 320px;
+  margin-top: 10px;
+  overflow: auto;
+}
+.npkey-model-empty { margin: 8px 2px; }
+.npkey-model-group__label {
+  padding: 8px 6px 4px;
+  color: var(--faint, var(--muted, #6b6f64));
+  font-size: 8.5px;
+  font-weight: 800;
+  letter-spacing: .12em;
+  text-transform: uppercase;
+}
+.npkey-model-item {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 1px 10px;
+  width: 100%;
+  padding: 9px 10px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--ink);
+  font-family: var(--sans);
+  text-align: left;
+  cursor: pointer;
+}
+.npkey-model-item:hover { background: rgba(35, 38, 31, .05); }
+.npkey-model-item:focus-visible {
+  outline: 2px solid var(--olive, var(--accent, #0f6558));
+  outline-offset: -2px;
+}
+.npkey-model-item.is-on {
+  background: var(--cream, var(--surface, #fff));
+  box-shadow: inset 0 0 0 1px var(--line-strong, var(--line-2, #d2d7df));
+}
+.npkey-model-item__name { font-size: 12.5px; font-weight: 700; }
+.npkey-model-item__meta { color: var(--muted); font-size: 10px; }
+.npkey-model-item__tick {
+  grid-row: 1 / span 2;
+  grid-column: 2;
+  align-self: center;
+  color: var(--olive, var(--accent, #0f6558));
+  font-weight: 700;
+}
+.npkey-sheet__foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 12px;
+}
 .npkey-model-refresh {
-  margin-top: 8px;
   padding: 2px 0;
   border: 0;
   border-bottom: 1px solid transparent;
@@ -152,9 +335,52 @@
   cursor: pointer;
   transition: color .15s, border-color .15s;
 }
-.npkey-model-refresh:hover { color: var(--ink); border-color: var(--line-2); }
+.npkey-model-refresh:hover {
+  color: var(--ink);
+  border-color: var(--line-2, var(--line-strong, #d2d7df));
+}
 .npkey-model-refresh:focus-visible {
-  outline: 2px solid var(--accent, var(--olive, #0f6558));
+  outline: 2px solid var(--olive, var(--accent, #0f6558));
   outline-offset: 2px;
 }
 .npkey-model [disabled] { opacity: .6; cursor: not-allowed; }
+
+/* A save speaks once, in the same bottom-left corner as the journal's toasts,
+   then leaves. It never sits in the card. */
+.npkey-toast {
+  position: fixed;
+  z-index: 120;
+  left: 24px;
+  bottom: 24px;
+  max-width: 340px;
+  padding: 12px 18px;
+  border-radius: 999px;
+  background: var(--ink, #23261f);
+  color: #f7f5ec;
+  font-family: var(--sans);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.45;
+  box-shadow: 0 16px 38px rgba(25, 28, 22, .24);
+  opacity: 0;
+  transform: translateX(calc(-100% - 32px));
+  transition: opacity .2s ease-in, transform .24s cubic-bezier(.55, 0, .85, .4);
+  pointer-events: none;
+}
+.npkey-toast.is-shown {
+  opacity: 1;
+  transform: none;
+  transition: opacity .26s ease-out, transform .42s cubic-bezier(.22, .61, .36, 1);
+}
+@media (prefers-reduced-motion: reduce) {
+  .npkey-toast { transition: none; }
+}
+@media (max-width: 720px) {
+  .npkey-toast {
+    left: 14px;
+    right: 14px;
+    bottom: 16px;
+    max-width: none;
+    text-align: center;
+  }
+}

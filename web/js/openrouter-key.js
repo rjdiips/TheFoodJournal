@@ -32,8 +32,8 @@ const MODELS_PATH = '/api/keys/openrouter/models';
 const PLACEHOLDER_EMPTY = 'sk-or-v1-…';
 const PLACEHOLDER_SAVED = 'Paste a new key to replace the saved one';
 const CHECKING = 'Checking key…';
-const ACCOUNT_NOTE = 'Saved to your account. Use it on any device.';
-const TAB_NOTE = 'Saved in this tab only. It clears when you close the tab.';
+const KEY_SAVED_ACCOUNT = 'Key saved to your account.';
+const KEY_SAVED_TAB = 'Key saved in this tab.';
 const UNREADABLE = 'Your saved key could not be read. Replace it.';
 const KEY_FAILED = 'That key didn’t work. Check it and try again.';
 const MODELS_FAILED = 'Could not load your models. Try again.';
@@ -41,6 +41,11 @@ const PROBE_FAILED = 'Could not check your saved key. Try again.';
 const MODEL_REFRESH = 'Refresh list';
 const MODEL_LOADING = 'Loading models…';
 const MODEL_NOT_LOADED = 'No models loaded yet.';
+const MODEL_CHANGE = 'Change model';
+const MODEL_USE = 'Use it';
+const MODEL_OPTIMAL = 'Optimal for this app';
+const MODEL_OPTIMAL_WHY =
+  'Chosen for this app: turns a short meal description into portioned rows with steady numbers. Free to use.';
 
 const trimmed = (value) => String(value || '').trim();
 
@@ -82,11 +87,19 @@ function readTabModel() {
 /** @type {HTMLElement | null} */ let keyHint = null;
 /** @type {HTMLElement | null} */ let tries = null;
 /** @type {HTMLElement | null} */ let modelBlock = null;
+/** @type {HTMLElement | null} */ let modelCardName = null;
+/** @type {HTMLElement | null} */ let modelCardId = null;
+/** @type {HTMLElement | null} */ let modelBadge = null;
+/** @type {HTMLElement | null} */ let modelWhy = null;
+/** @type {HTMLButtonElement | null} */ let modelOpen = null;
+/** @type {HTMLElement | null} */ let modelSheet = null;
 /** @type {HTMLInputElement | null} */ let modelSearch = null;
-/** @type {HTMLSelectElement | null} */ let modelSelect = null;
-/** @type {HTMLElement | null} */ let modelHint = null;
+/** @type {HTMLElement | null} */ let modelList = null;
 /** @type {HTMLButtonElement | null} */ let modelRefresh = null;
 /** @type {boolean} */ let modelsLoading = false;
+/** @type {boolean} */ let sheetOpen = false;
+/** @type {string} */ let modelQuery = '';
+/** @type {ReturnType<typeof setTimeout> | null} */ let toastTimer = null;
 /** @type {() => void} */ let reveal = () => {};
 /** @type {string} */ let problem = '';
 
@@ -312,57 +325,177 @@ function setNote(text, tone = '') {
   note.hidden = !text;
 }
 
-/** One optgroup of the model picker. @param {string} label
- * @param {Array<{id: string, name: string, free?: boolean}>} list
- * @param {string} current @returns {HTMLOptGroupElement} */
-function modelGroup(label, list, current) {
-  const group = document.createElement('optgroup');
-  group.label = label;
-  for (const entry of list) {
-    const option = document.createElement('option');
-    option.value = entry.id;
-    option.textContent = entry.name || entry.id;
-    option.selected = entry.id === current;
-    group.append(option);
+/** Show a short confirmation at the bottom-left, where the journal puts its
+ * own toasts. It leaves on its own and never blocks the panel. */
+function showToast(message) {
+  if (!panel) return;
+  /** @type {HTMLElement | null} */
+  let node = /** @type {HTMLElement | null} */ (panel.querySelector('.npkey-toast'));
+  if (!node) {
+    node = document.createElement('div');
+    node.className = 'npkey-toast';
+    node.setAttribute('role', 'status');
+    panel.append(node);
   }
+  node.textContent = message;
+  /* The unit test mounts a stub panel with no classList; skip the animation. */
+  if (!node.classList) return;
+  node.classList.remove('is-shown');
+  void node.offsetWidth;
+  node.classList.add('is-shown');
+  if (toastTimer) clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => node?.classList.remove('is-shown'), 2500);
+}
+
+/** The display name for a model id, or the id itself while the list is absent.
+ * @param {string} id @returns {string} */
+function nameOf(id) {
+  const entry = models.find((model) => model.id === id);
+  return entry && entry.name ? entry.name : id;
+}
+
+/** One row of the model sheet.
+ * @param {{id: string, name: string, free?: boolean}} entry
+ * @param {string} current @returns {HTMLButtonElement} */
+function modelItem(entry, current) {
+  const on = entry.id === current;
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = 'npkey-model-item' + (on ? ' is-on' : '');
+  button.setAttribute('role', 'option');
+  button.setAttribute('aria-selected', String(on));
+  button.addEventListener('click', () => {
+    void chooseModel(entry.id);
+  });
+
+  const price = entry.free ? 'Free' : 'Paid';
+  const name = document.createElement('span');
+  name.className = 'npkey-model-item__name';
+  name.textContent = entry.name || entry.id;
+  const meta = document.createElement('span');
+  meta.className = 'npkey-model-item__meta';
+  meta.textContent =
+    entry.id === modelDefault ? `${price} · ${MODEL_OPTIMAL.toLowerCase()}` : price;
+  const tick = document.createElement('span');
+  tick.className = 'npkey-model-item__tick';
+  tick.setAttribute('aria-hidden', 'true');
+  tick.textContent = on ? '✓' : '';
+  button.append(name, meta, tick);
+  return button;
+}
+
+/** One labelled group of the model sheet.
+ * @param {string} label
+ * @param {Array<{id: string, name: string, free?: boolean}>} list
+ * @param {string} current @returns {HTMLElement} */
+function modelGroup(label, list, current) {
+  const group = document.createElement('div');
+  group.className = 'npkey-model-group';
+  group.setAttribute('role', 'group');
+  group.setAttribute('aria-label', label);
+  const head = document.createElement('div');
+  head.className = 'npkey-model-group__label';
+  head.setAttribute('aria-hidden', 'true');
+  head.textContent = label;
+  group.append(head);
+  for (const entry of list) group.append(modelItem(entry, current));
   return group;
 }
 
-/* The picker follows the key in force: hidden without one, and always filtered
-   by the search box. The selected option is the model the next call will use. */
+/* The picker shows the chosen model as a card. The list opens in a sheet, and
+   the deployment's default model carries the "optimal" mark. */
 function paintModels() {
   if (!modelBlock) return;
   const saved = hasKey();
   modelBlock.hidden = !saved;
-  if (!saved) return;
-
-  const query = modelSearch ? modelSearch.value : '';
-  const matches = filterModels(models, query);
-  const current = getModel();
-  const free = matches.filter((entry) => entry.free);
-  const paid = matches.filter((entry) => !entry.free);
-  if (modelSelect) {
-    modelSelect.replaceChildren(
-      modelGroup('Free', free, current),
-      modelGroup('Paid', paid, current),
-    );
-    /* No current option in the filtered list means no option may look chosen,
-       or the browser shows the first match and a click on it fires no change. */
-    if (!matches.some((entry) => entry.id === current)) {
-      modelSelect.selectedIndex = -1;
-    }
-    modelSelect.disabled = busy || modelsLoading;
+  if (!saved) {
+    if (modelSheet) modelSheet.hidden = true;
+    return;
   }
+
+  const current = getModel();
+  const optimal = Boolean(modelDefault) && current === modelDefault;
+  const recommendable =
+    Boolean(modelDefault) && models.some((entry) => entry.id === modelDefault);
+  if (modelCardName) modelCardName.textContent = current ? nameOf(current) : 'No model chosen';
+  if (modelCardId) modelCardId.textContent = current;
+  if (modelBadge) modelBadge.hidden = !optimal;
+  if (modelWhy) {
+    modelWhy.replaceChildren();
+    if (optimal) {
+      modelWhy.textContent = MODEL_OPTIMAL_WHY;
+    } else if (recommendable) {
+      const strong = document.createElement('strong');
+      strong.textContent = nameOf(modelDefault);
+      modelWhy.append(strong, ` is ${MODEL_OPTIMAL.toLowerCase()}. `);
+      const use = document.createElement('button');
+      use.type = 'button';
+      use.className = 'npkey-model-use';
+      use.textContent = MODEL_USE;
+      use.addEventListener('click', () => {
+        void chooseModel(modelDefault);
+      });
+      modelWhy.append(use);
+    }
+  }
+
+  const matches = filterModels(models, modelQuery);
+  const recommended = modelDefault
+    ? matches.filter((entry) => entry.id === modelDefault)
+    : [];
+  const free = matches.filter((entry) => entry.free && entry.id !== modelDefault);
+  const paid = matches.filter((entry) => !entry.free);
+  if (modelList) {
+    if (models.length === 0) {
+      const hint = document.createElement('p');
+      hint.className = 'npkey-hint npkey-model-empty';
+      hint.textContent = modelsLoading ? MODEL_LOADING : MODEL_NOT_LOADED;
+      modelList.replaceChildren(hint);
+    } else if (matches.length === 0) {
+      const hint = document.createElement('p');
+      hint.className = 'npkey-hint npkey-model-empty';
+      hint.textContent = `No model matches "${trimmed(modelQuery)}"`;
+      modelList.replaceChildren(hint);
+    } else {
+      /** @type {HTMLElement[]} */
+      const nodes = [];
+      if (recommended.length) nodes.push(modelGroup('Recommended', recommended, current));
+      if (free.length) nodes.push(modelGroup('Free', free, current));
+      if (paid.length) nodes.push(modelGroup('Paid', paid, current));
+      modelList.replaceChildren(...nodes);
+    }
+  }
+  if (modelSheet) modelSheet.hidden = !sheetOpen;
   if (modelSearch) modelSearch.disabled = busy || modelsLoading;
   if (modelRefresh) modelRefresh.disabled = busy || modelsLoading;
-  if (!modelHint) return;
-  if (models.length === 0) {
-    modelHint.textContent = modelsLoading ? MODEL_LOADING : MODEL_NOT_LOADED;
-  } else if (matches.length === 0) {
-    modelHint.textContent = `No model matches "${trimmed(query)}"`;
-  } else {
-    modelHint.textContent = `${matches.length} models · free ones first`;
+  if (modelOpen) modelOpen.disabled = busy;
+}
+
+function openModelSheet() {
+  if (!hasKey() || busy) return;
+  modelQuery = '';
+  sheetOpen = true;
+  paintModels();
+  if (modelSearch) {
+    modelSearch.value = '';
+    modelSearch.focus();
   }
+}
+
+function closeModelSheet() {
+  sheetOpen = false;
+  paintModels();
+  modelOpen?.focus();
+}
+
+/** Pick a model from the sheet and save it, then close the sheet.
+ * @param {string} id */
+async function chooseModel(id) {
+  sheetOpen = false;
+  modelQuery = '';
+  await saveModel(id);
+  paintModels();
+  modelOpen?.focus();
 }
 
 function paint() {
@@ -403,11 +536,9 @@ function paint() {
     setNote(UNREADABLE, 'bad');
     return;
   }
-  if (!saved) {
-    setNote('');
-    return;
-  }
-  setNote(accountKey ? ACCOUNT_NOTE : TAB_NOTE, 'ok');
+  /* A saved key is already reported by the hint line and the picker. The old
+     permanent success note pushed the card down for no new information. */
+  setNote('');
 }
 
 /** Reload the model list for the key in force, with its own busy label. */
@@ -525,10 +656,13 @@ async function saveKey(value) {
   if (!text || busy) return false;
   busy = true;
   problem = '';
+  sheetOpen = false;
+  modelQuery = '';
   paint();
   try {
     if (accountMode()) await saveAccountKey(text);
     else await saveTabKey(text);
+    showToast(accountMode() ? KEY_SAVED_ACCOUNT : KEY_SAVED_TAB);
     return true;
   } catch (error) {
     problem = messageOf(error, KEY_FAILED);
@@ -607,6 +741,8 @@ async function removeKey() {
   if (busy) return;
   busy = true;
   problem = '';
+  sheetOpen = false;
+  modelQuery = '';
   paint();
   try {
     if (accountMode()) {
@@ -664,12 +800,31 @@ export function mountKeySettings(slot, options = {}) {
       <p class="npkey-hint">
         <a href="https://openrouter.ai/keys" target="_blank" rel="noopener">Get a free key on OpenRouter</a>.</p>
       <div class="npkey-model" hidden>
-        <label class="npkey-field"><span>Model</span>
-          <input type="search" class="npkey-model-search" placeholder="Search models" autocomplete="off" />
-        </label>
-        <select class="npkey-model-select" size="6" aria-label="OpenRouter model"></select>
-        <p class="npkey-hint npkey-model-hint"></p>
-        <button type="button" class="text-btn npkey-model-refresh">Refresh list</button>
+        <div class="npkey-field"><span>Model</span></div>
+        <div class="npkey-model-card">
+          <strong class="npkey-model-name"></strong>
+          <code class="npkey-model-id"></code>
+          <button type="button" class="npkey-model-open">${MODEL_CHANGE}</button>
+        </div>
+        <div class="npkey-model-opt">
+          <span class="npkey-model-badge" hidden>${MODEL_OPTIMAL}</span>
+          <p class="npkey-model-why"></p>
+        </div>
+        <div class="npkey-sheet" hidden>
+          <div class="npkey-sheet__backdrop" aria-hidden="true"></div>
+          <div class="npkey-sheet__panel" role="dialog" aria-modal="true" aria-labelledby="npkeySheetTitle">
+            <div class="npkey-sheet__head">
+              <strong id="npkeySheetTitle">Choose a model</strong>
+              <button type="button" class="npkey-sheet__close">Close</button>
+            </div>
+            <input type="search" class="npkey-model-search" placeholder="Search models" autocomplete="off" />
+            <div class="npkey-model-list" role="listbox" aria-label="Models"></div>
+            <div class="npkey-sheet__foot">
+              <span class="npkey-hint">Free models first.</span>
+              <button type="button" class="npkey-model-refresh">${MODEL_REFRESH}</button>
+            </div>
+          </div>
+        </div>
       </div>
       <p class="npkey-note" id="npKeyNote" role="status" hidden></p>
       <div class="npkey-foot">
@@ -691,9 +846,14 @@ export function mountKeySettings(slot, options = {}) {
   save = /** @type {HTMLButtonElement} */ (panel.querySelector('.npkey-save'));
   adopt = /** @type {HTMLButtonElement} */ (panel.querySelector('.npkey-adopt'));
   modelBlock = /** @type {HTMLElement} */ (panel.querySelector('.npkey-model'));
+  modelCardName = /** @type {HTMLElement} */ (panel.querySelector('.npkey-model-name'));
+  modelCardId = /** @type {HTMLElement} */ (panel.querySelector('.npkey-model-id'));
+  modelBadge = /** @type {HTMLElement} */ (panel.querySelector('.npkey-model-badge'));
+  modelWhy = /** @type {HTMLElement} */ (panel.querySelector('.npkey-model-why'));
+  modelOpen = /** @type {HTMLButtonElement} */ (panel.querySelector('.npkey-model-open'));
+  modelSheet = /** @type {HTMLElement} */ (panel.querySelector('.npkey-sheet'));
   modelSearch = /** @type {HTMLInputElement} */ (panel.querySelector('.npkey-model-search'));
-  modelSelect = /** @type {HTMLSelectElement} */ (panel.querySelector('.npkey-model-select'));
-  modelHint = /** @type {HTMLElement} */ (panel.querySelector('.npkey-model-hint'));
+  modelList = /** @type {HTMLElement} */ (panel.querySelector('.npkey-model-list'));
   modelRefresh = /** @type {HTMLButtonElement} */ (panel.querySelector('.npkey-model-refresh'));
 
   panel.querySelector('form')?.addEventListener('submit', (event) => {
@@ -714,11 +874,18 @@ export function mountKeySettings(slot, options = {}) {
   adopt?.addEventListener('click', () => {
     void saveKey(getKey());
   });
-  const search = modelSearch;
-  search?.addEventListener('input', () => paintModels());
-  const select = modelSelect;
-  select?.addEventListener('change', () => {
-    void saveModel(select.value);
+  modelOpen?.addEventListener('click', openModelSheet);
+  modelSearch?.addEventListener('input', () => {
+    modelQuery = modelSearch ? modelSearch.value : '';
+    paintModels();
+  });
+  panel.querySelector('.npkey-sheet__close')?.addEventListener('click', closeModelSheet);
+  panel.querySelector('.npkey-sheet__backdrop')?.addEventListener('click', closeModelSheet);
+  panel.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape' && sheetOpen) {
+      event.preventDefault();
+      closeModelSheet();
+    }
   });
   modelRefresh?.addEventListener('click', () => {
     void refreshModels();

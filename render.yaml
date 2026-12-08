@@ -16,7 +16,7 @@ services:
       - key: LLM_PROVIDER
         value: openrouter
       - key: OPENROUTER_MODEL
-        value: openrouter/free
+        value: nvidia/nemotron-3.5-super-vl:free
       - key: OPENROUTER_FREE_TRIES
         value: "3"
       - key: OPENROUTER_FREE_DAILY_CAP

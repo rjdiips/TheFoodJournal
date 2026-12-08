@@ -146,7 +146,7 @@ Generated PNGs are written once under a SHA-256 hash of the normalized prompt, w
 
 ## AI suggestions setup
 
-AI nutrition estimation needs an OpenRouter API key. A visitor can paste their own into the app; it stays in that browser tab and is gone when the tab closes. The deployment can instead set `OPENROUTER_API_KEY` (and optionally `OPENROUTER_MODEL`, default `openrouter/free`) so visitors need no key. The value is never logged or returned to the browser.
+AI nutrition estimation needs an OpenRouter API key. A visitor can paste their own into the app; it stays in that browser tab and is gone when the tab closes. The deployment can instead set `OPENROUTER_API_KEY` (and optionally `OPENROUTER_MODEL`, default `nvidia/nemotron-3.5-super-vl:free`) so visitors need no key. The value is never logged or returned to the browser.
 
 1. Copy `.env.example` to `.env`:
 
@@ -154,7 +154,7 @@ AI nutrition estimation needs an OpenRouter API key. A visitor can paste their o
 cp .env.example .env
 ```
 
-2. Fill in `OPENROUTER_API_KEY` with your OpenRouter key. Optionally set `OPENROUTER_MODEL` (defaults to `openrouter/free`). To run without cloud calls, see "Local models" below. Recipe images do not use this key; they are generated locally by the image service.
+2. Fill in `OPENROUTER_API_KEY` with your OpenRouter key. Optionally set `OPENROUTER_MODEL` (defaults to `nvidia/nemotron-3.5-super-vl:free`). To run without cloud calls, see "Local models" below. Recipe images do not use this key; they are generated locally by the image service.
 
 3. Start the server with `python -m app.main` and compose a meal in the browser.
 

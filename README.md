@@ -134,7 +134,7 @@ Prefer **New → Blueprint** with the committed `render.yaml`; Render reads the 
 | `MONGODB_URI` | the Atlas `mongodb+srv://...` string, set in the dashboard |
 | `MONGODB_DB` | `calorie-tracker` |
 | `LLM_PROVIDER` | `openrouter` |
-| `OPENROUTER_MODEL` | `openrouter/free` |
+| `OPENROUTER_MODEL` | `nvidia/nemotron-3.5-super-vl:free` |
 | `OPENROUTER_FREE_TRIES` | `3` |
 | `OPENROUTER_FREE_DAILY_CAP` | `45` |
 | `OPENROUTER_API_KEY` | the owner's key, pasted in the dashboard (never in `render.yaml`) |
@@ -290,7 +290,7 @@ Use a test Firebase project and a test-only Atlas database; never point these ch
 
 ## AI suggestions setup
 
-AI nutrition estimation needs an OpenRouter API key. A visitor can paste their own into the app: it stays in that browser tab, is sent only with Estimate and Cook, and is gone when the tab closes. A deployment can also set `OPENROUTER_API_KEY` (and optionally `OPENROUTER_MODEL`, default `openrouter/free`) so visitors need no key; a key pasted in the app overrides it for that tab. The value is never logged or returned to the browser. Recipe images do not use this key. Free models may log or train on the prompts sent to them; prompts sent with a visitor's own key run under that visitor's account and privacy settings instead.
+AI nutrition estimation needs an OpenRouter API key. A visitor can paste their own into the app: it stays in that browser tab, is sent only with Estimate and Cook, and is gone when the tab closes. A deployment can also set `OPENROUTER_API_KEY` (and optionally `OPENROUTER_MODEL`, default `nvidia/nemotron-3.5-super-vl:free`) so visitors need no key; a key pasted in the app overrides it for that tab. The value is never logged or returned to the browser. Recipe images do not use this key. Free models may log or train on the prompts sent to them; prompts sent with a visitor's own key run under that visitor's account and privacy settings instead.
 
 USER_KEY_SECRET seals signed-in users' OpenRouter keys. Rotating it requires each user to save their key again. Deleting an account does not delete its row in the user_keys collection; remove it by hand when an account is removed.
 
