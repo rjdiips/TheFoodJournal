@@ -10,6 +10,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 
 from ...auth.firebase import AuthIdentity
 from ...journal import store, sync
+from ...runtime import auth_settings, database, sync_transactions
 from ..dependencies import (
     journal_id,
     json_body,
@@ -36,7 +37,7 @@ router = APIRouter(prefix="/api/auth", tags=["auth"])
     response_model_exclude_none=True,
 )
 def config(request: Request):
-    settings = getattr(request.app.state, "auth_settings", None)
+    settings = auth_settings(request.app)
     # Demo mode always uses its fixed journal, so it has no account identity
     # and must stay hidden even if auth is configured.
     if (
@@ -91,7 +92,7 @@ def sync_preview(
     """
     device_id = journal_id(request)
     try:
-        summary = sync.preview(request.app.state.mongo_db, identity, device_id)
+        summary = sync.preview(database(request.app), identity, device_id)
     except sync.SyncConflict as error:
         raise HTTPException(409, str(error)) from error
     except store.StoreBusy as error:
@@ -131,10 +132,10 @@ def sync_resolve(
     """
     require_same_origin(request)
     device_id = journal_id(request)
-    transactions = request.app.state.sync_transactions
+    transactions = sync_transactions(request.app)
     try:
         result = sync.resolve(
-            request.app.state.mongo_db,
+            database(request.app),
             identity,
             device_id,
             body.action,

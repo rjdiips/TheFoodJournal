@@ -20,6 +20,7 @@ from ..auth.firebase import (
 from ..config import MAX_REQUEST_BYTES, ConfigurationError, Settings
 from ..journal import store, usage
 from ..logging_config import LOGGER
+from ..runtime import auth_verifier, database, ensure_logging, transport
 from ..services.llm import LLMRequestError
 from ..services.transport import ProviderTransport
 
@@ -125,7 +126,7 @@ def request_auth_identity(request: Request) -> AuthIdentity | None:
     token = _bearer_token(request)
     if token is None:
         return None
-    verifier = getattr(request.app.state, "auth_verifier", None)
+    verifier = auth_verifier(request.app)
     if verifier is None:
         raise HTTPException(401, "Sign in is not available on this server.")
     try:
@@ -189,8 +190,8 @@ def current_settings(request: Request) -> Settings:
 
 
 def http_transport(request: Request) -> ProviderTransport:
-    """Return the shared client created by the application lifespan."""
-    return request.app.state.transport
+    """Return the shared client, created on first use when no lifespan ran."""
+    return transport(request.app)
 
 
 # The only place a browser key enters the server. The two AI routes read it;
@@ -334,6 +335,7 @@ def _free_tier_active(settings: Settings, request: Request) -> bool:
 async def run_ai_feature(feature, operation: Callable[[], Awaitable[dict]],
                          settings: Settings, request: Request):
     """Run one model-backed feature with the same structured logging as before."""
+    ensure_logging(request.app)
     request_id = uuid.uuid4().hex[:12]
     started = time.monotonic()
     llm = settings.llm(30)
@@ -349,7 +351,7 @@ async def run_ai_feature(feature, operation: Callable[[], Awaitable[dict]],
             raise HTTPException(402, NO_JOURNAL_ID)
         try:
             lease = usage.reserve(
-                request.app.state.mongo_db,
+                database(request.app),
                 identifier,
                 settings.openrouter_free_tries,
                 settings.openrouter_free_daily_cap,

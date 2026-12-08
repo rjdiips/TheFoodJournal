@@ -6,6 +6,8 @@ from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
 from pymongo.errors import PyMongoError
 
+from ...config import ConfigurationError
+from ...runtime import database
 from ..schemas import HealthResponse
 
 router = APIRouter(tags=["health"])
@@ -18,11 +20,14 @@ logger = logging.getLogger(__name__)
     responses={503: {"model": HealthResponse}},
 )
 def health(request: Request):
-    database = getattr(request.app.state, "mongo_db", None)
-    if database is None:
+    try:
+        database_object = database(request.app)
+    except ConfigurationError:
+        return JSONResponse({"status": "unavailable"}, status_code=503)
+    if database_object is None:
         return JSONResponse({"status": "unavailable"}, status_code=503)
     try:
-        database.command("ping")
+        database_object.command("ping")
     except PyMongoError as error:
         # Class name only: the exception text can carry the connection URI.
         logger.warning("Health check failed: %s", type(error).__name__)

@@ -3,6 +3,7 @@
 from fastapi import APIRouter, Depends, HTTPException, Request
 
 from ...journal import store
+from ...runtime import database
 from ..dependencies import (
     JournalAccess,
     journal_access,
@@ -33,7 +34,7 @@ def read_journal(
     request: Request, access: JournalAccess = Depends(journal_access)
 ):
     try:
-        return store.load(request.app.state.mongo_db, access.journal_id)
+        return store.load(database(request.app), access.journal_id)
     except store.ClaimedJournal as error:
         # A consumed device journal is gone for anonymous use, not a 500.
         raise HTTPException(410, str(error)) from error
@@ -50,7 +51,7 @@ def delete_journal(
     require_same_origin(request)
     return write_journal(
         request,
-        lambda: store.wipe(request.app.state.mongo_db, access.journal_id),
+        lambda: store.wipe(database(request.app), access.journal_id),
     )
 
 
@@ -64,7 +65,7 @@ def add_journal_entries(
     return write_journal(
         request,
         lambda: store.add_entries(
-            request.app.state.mongo_db,
+            database(request.app),
             access.journal_id,
             [entry.model_dump() for entry in payload.entries],
         ),
@@ -81,7 +82,7 @@ def set_journal_goal(
     return write_journal(
         request,
         lambda: store.set_goal(
-            request.app.state.mongo_db, access.journal_id, payload.calorie_goal
+            database(request.app), access.journal_id, payload.calorie_goal
         ),
     )
 
@@ -97,7 +98,7 @@ def update_journal_entry(
     return write_journal(
         request,
         lambda: store.update_entry(
-            request.app.state.mongo_db,
+            database(request.app),
             access.journal_id,
             entry_id,
             [entry.model_dump() for entry in payload.entries],
@@ -116,7 +117,7 @@ def delete_journal_entry(
     return write_journal(
         request,
         lambda: store.delete_entry(
-            request.app.state.mongo_db, access.journal_id, entry_id
+            database(request.app), access.journal_id, entry_id
         ),
         missing_is_404=True,
     )

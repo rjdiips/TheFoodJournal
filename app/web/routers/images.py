@@ -11,6 +11,7 @@ from fastapi.responses import FileResponse
 
 from ...config import Settings
 from ...logging_config import IMAGE_LOGGER
+from ...runtime import ensure_logging
 from ...services.images import (
     generate_local_recipe_image,
     recipe_image_cache_key,
@@ -54,6 +55,7 @@ async def recipe_image(
 ):
     title = payload.title
     description = payload.description
+    ensure_logging(request.app)
     if not title.strip():
         raise HTTPException(400, "A recipe title and description are required")
     if len(title) > 120 or len(description) > 300:

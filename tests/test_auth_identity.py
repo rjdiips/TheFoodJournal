@@ -73,7 +73,13 @@ def make_request(verifier, headers=None):
             for key, value in (headers or {}).items()
         ],
         "app": types.SimpleNamespace(
-            state=types.SimpleNamespace(auth_verifier=verifier)
+            state=types.SimpleNamespace(
+                auth_verifier=verifier,
+                auth_settings=None,
+                settings_provider=types.SimpleNamespace(
+                    current=lambda: types.SimpleNamespace(auth_enabled=False)
+                ),
+            )
         ),
     }
     return Request(scope)
