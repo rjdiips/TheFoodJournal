@@ -440,8 +440,9 @@ document.getElementById('conjureBtn').addEventListener('click',async()=>{
   status.classList.remove('a-status--error');
   /* The same field error as Log a meal, not the faint status line. */
   if(!ingredients){ status.textContent=''; showInlineError(ingredientsInput,'Give me one ingredient and I’ll start.'); ingredientsInput.focus(); return; }
-  /* The key prompt depends on the config; do not race an early click. */
-  await timeoutReady;
+  /* The key prompt depends on the config and on the account probe; do not race
+     an early click that lands before either settles. */
+  await Promise.all([timeoutReady,whenKeyReady()]);
   const cookWaitMs=waitMillis('cook');
   if(needsKey()){ showKeyProblem('Add a key to create a meal.'); status.textContent='Add a key to create a meal.'; return; }
   btn.disabled=true; btn.innerHTML='<span class="spinner"></span>Creating…';
@@ -1044,9 +1045,10 @@ async function parseMeal(){
   if(parsedState.busy) return;
   const textInput=/** @type {HTMLTextAreaElement} */ (document.getElementById('mealText'));
   const text=textInput.value.trim();
-  /* Wait for the config first: a keyless request sent while it is in flight
-     would reach the server's no-key error instead of this tab's prompt. */
-  await timeoutReady;
+  /* Wait for the config and the account key probe first: a keyless request sent
+     while either is in flight would reach the server's no-key error instead of
+     this tab's prompt. */
+  await Promise.all([timeoutReady,whenKeyReady()]);
   clearInlineErrors();
   hideParseError();
   if(!text){
