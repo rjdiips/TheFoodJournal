@@ -608,5 +608,87 @@ class TestClaimedGuard(StoreTestCase):
         self.assertIsNone(self.collection.find_one({"_id": self.journal_id}))
 
 
+class TestUserKeys(StoreTestCase):
+    """The user_keys collection: one sealed key row per account journal."""
+
+    @property
+    def user_keys(self):
+        return self.db[store.USER_KEYS_COLLECTION]
+
+    def test_save_then_load_returns_the_three_fields(self):
+        store.save_user_key(
+            self.db, "account:1", key_enc="v1.abc_-123", hint="…ab12",
+            model="openai/gpt-4o-mini",
+        )
+        self.assertEqual(
+            store.load_user_key(self.db, "account:1"),
+            {"key_enc": "v1.abc_-123", "hint": "…ab12",
+             "model": "openai/gpt-4o-mini"},
+        )
+        self.assertIsNone(store.load_user_key(self.db, "account:2"))
+
+    def test_save_replaces_an_existing_row(self):
+        store.save_user_key(
+            self.db, "account:1", key_enc="v1.first", hint="…1111", model="",
+        )
+        store.save_user_key(
+            self.db, "account:1", key_enc="v1.second", hint="…2222",
+            model="openai/gpt-4o-mini",
+        )
+        row = store.load_user_key(self.db, "account:1")
+        self.assertEqual(row["key_enc"], "v1.second")
+        self.assertEqual(row["hint"], "…2222")
+        self.assertEqual(self.user_keys.count_documents({}), 1)
+
+    def test_delete_removes_the_row_and_ignores_a_missing_one(self):
+        store.save_user_key(
+            self.db, "account:1", key_enc="v1.abc", hint="…ab12", model=None,
+        )
+        store.delete_user_key(self.db, "account:1")
+        self.assertIsNone(store.load_user_key(self.db, "account:1"))
+        store.delete_user_key(self.db, "account:1")
+        self.assertEqual(self.user_keys.count_documents({}), 0)
+
+    def test_a_bad_model_id_is_refused(self):
+        with self.assertRaises(store.StoreError):
+            store.save_user_key(
+                self.db, "account:1", key_enc="v1.abc", hint="…ab12",
+                model="bad model!",
+            )
+        self.assertEqual(self.user_keys.count_documents({}), 0)
+
+        store.save_user_key(
+            self.db, "account:1", key_enc="v1.abc", hint="…ab12", model="",
+        )
+        self.assertIsNone(store.load_user_key(self.db, "account:1")["model"])
+
+    def test_a_bad_blob_is_refused(self):
+        with self.assertRaises(store.StoreError):
+            store.save_user_key(
+                self.db, "account:1", key_enc="secret", hint="…ab12", model=None,
+            )
+        self.assertEqual(self.user_keys.count_documents({}), 0)
+
+    def test_a_bad_hint_is_refused(self):
+        for hint in (None, "ab12", "…ab1", "…abcde", "…a\tb2"):
+            with self.subTest(hint=hint):
+                with self.assertRaises(store.StoreError):
+                    store.save_user_key(
+                        self.db, "account:1", key_enc="v1.abc", hint=hint,
+                        model=None,
+                    )
+        self.assertEqual(self.user_keys.count_documents({}), 0)
+
+    def test_the_journal_document_never_holds_the_key(self):
+        self.insert()
+        store.save_user_key(
+            self.db, self.journal_id, key_enc="v1.abc", hint="…ab12",
+            model="openai/gpt-4o-mini",
+        )
+        raw = self.collection.find_one({"_id": self.journal_id})
+        self.assertNotIn("key_enc", raw)
+        self.assertNotIn("hint", raw)
+
+
 if __name__ == "__main__":
     unittest.main()

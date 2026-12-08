@@ -4,7 +4,9 @@
 The web app's HTTP API (``app.web``) reads and writes the journal through this
 module, so the Compose view and the Food Journal share one store instead of
 keeping separate ones. Each journal is one document in the ``journals``
-collection; the document is also the API response.
+collection; the document is also the API response. Account OpenRouter keys
+live in the ``user_keys`` collection: one sealed row per account journal, and
+never the key text.
 
 Writes are read-modify-write, guarded by the document's ``rev`` counter: read
 the document, validate, then ``replaceOne`` only when ``rev`` still matches.
@@ -16,6 +18,7 @@ back out stays a change in one file.
 """
 
 import math
+import re
 import uuid
 from datetime import date, datetime, timezone
 
@@ -32,6 +35,10 @@ MEALS = ("breakfast", "lunch", "dinner", "snack")
 # 04a keeps one shared journal. 04b replaces this with a per-browser id.
 DEFAULT_JOURNAL_ID = "0" * 32
 COLLECTION = "journals"
+USER_KEYS_COLLECTION = "user_keys"
+MAX_MODEL_LENGTH = 120
+_MODEL_ID = re.compile(r"[A-Za-z0-9._:/~-]{1,120}")
+_BLOB = re.compile(r"v1\.[A-Za-z0-9_\-]+={0,2}")
 WRITE_ATTEMPTS = 3
 CLIENT_OPTIONS = {
     "serverSelectionTimeoutMS": 3000,
@@ -104,6 +111,42 @@ def _clean_goal(value):
     if not math.isfinite(value) or not 1 <= value <= MAX_GOAL:
         raise StoreError(f"The calorie goal must be between 1 and {MAX_GOAL}.")
     return int(round(value))
+
+
+def _clean_model(value):
+    """Return a model id, or None when the caller saved no choice."""
+    if value is None:
+        return None
+    if not isinstance(value, str):
+        raise StoreError("That model name does not look valid.")
+    value = value.strip()
+    if not value:
+        return None
+    if not _MODEL_ID.fullmatch(value):
+        raise StoreError("That model name does not look valid.")
+    return value
+
+
+def _clean_blob(value):
+    """Accept only a sealed blob the keyvault wrote, never a plaintext key."""
+    if not isinstance(value, str) or not _BLOB.fullmatch(value):
+        raise StoreError("The saved key blob is not valid.")
+    return value
+
+
+def _clean_hint(value):
+    """Accept only the hint shape ``…`` plus four printable characters."""
+    if not isinstance(value, str):
+        raise StoreError("The key hint is not valid.")
+    value = value.strip()
+    tail = value[1:]
+    if (
+        not value.startswith("…")
+        or len(tail) != 4
+        or not all(character.isprintable() for character in tail)
+    ):
+        raise StoreError("The key hint is not valid.")
+    return value
 
 
 def normalize_entry(raw):
@@ -409,3 +452,35 @@ def wipe(db, journal_id=DEFAULT_JOURNAL_ID, *, session=None,
         # ClaimedJournal instead of reporting a wipe that did not happen.
         _find_checked(db, journal_id, session=session, allow_claimed=False)
     return {"calorie_goal": DEFAULT_GOAL, "entries": [], "updated_at": None}
+
+
+def save_user_key(db, journal_id, *, key_enc, hint, model):
+    """Upsert the sealed key for one account. Never stores a plaintext key."""
+    document = {"_id": str(journal_id), "key_enc": _clean_blob(key_enc),
+                "hint": _clean_hint(hint), "model": _clean_model(model),
+                "updated_at": datetime.now(timezone.utc)}
+    try:
+        db[USER_KEYS_COLLECTION].replace_one(
+            {"_id": document["_id"]}, document, upsert=True
+        )
+    except ServerSelectionTimeoutError as error:
+        raise StoreBusy("The journal is busy; try again.") from error
+
+
+def load_user_key(db, journal_id):
+    """Return the sealed key row for one account, or None when absent."""
+    try:
+        raw = db[USER_KEYS_COLLECTION].find_one({"_id": str(journal_id)})
+    except ServerSelectionTimeoutError as error:
+        raise StoreBusy("The journal is busy; try again.") from error
+    if raw is None:
+        return None
+    return {"key_enc": raw["key_enc"], "hint": raw["hint"], "model": raw.get("model")}
+
+
+def delete_user_key(db, journal_id):
+    """Remove one account's sealed key. A missing row is not an error."""
+    try:
+        db[USER_KEYS_COLLECTION].delete_one({"_id": str(journal_id)})
+    except ServerSelectionTimeoutError as error:
+        raise StoreBusy("The journal is busy; try again.") from error
