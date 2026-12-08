@@ -24,6 +24,7 @@ click==8.5.1
     # via uvicorn
 cryptography==50.0.2
     # via
+    #   -r requirements.txt
     #   firebase-admin
     #   google-auth
     #   pyjwt

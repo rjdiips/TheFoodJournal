@@ -163,6 +163,9 @@ class Settings(BaseSettings):
     firebase_app_id: str = ""
     firebase_admin_credentials_json: str = ""
 
+    # Seals account OpenRouter keys. Empty means account saving is unavailable.
+    user_key_secret: str = ""
+
     # Required by the server, but empty here so tests can inject a database.
     mongodb_uri: str = ""
     mongodb_db: str = "calorie-tracker"
@@ -319,6 +322,11 @@ class Settings(BaseSettings):
     )
     @classmethod
     def _firebase_text(cls, value):
+        return str(value or "").strip()
+
+    @field_validator("user_key_secret", mode="before")
+    @classmethod
+    def _user_key_secret(cls, value):
         return str(value or "").strip()
 
     @model_validator(mode="after")

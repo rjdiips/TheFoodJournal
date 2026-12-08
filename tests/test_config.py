@@ -146,6 +146,11 @@ class TestSettingsDefaults(unittest.TestCase):
             settings = Settings(_env_file=None, host="0.0.0.0", port=10000)
         self.assertEqual(settings.app_referer, "http://localhost:10000/")
 
+    def test_user_key_secret_is_trimmed(self):
+        with isolated_environment():
+            settings = Settings(_env_file=None, user_key_secret="  abc  ")
+        self.assertEqual(settings.user_key_secret, "abc")
+
     def test_image_url_blank_means_not_configured(self):
         with isolated_environment():
             settings = Settings(_env_file=None, local_image_api_url="   ")
