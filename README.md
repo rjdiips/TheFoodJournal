@@ -104,13 +104,15 @@ python -m uvicorn app.main:app --reload --port 8100
 
 ## Deploy
 
-The repository deploys as one free Render web service backed by MongoDB Atlas M0. No Dockerfile, persistent disk, or server-side AI key is needed.
+**Live app:** [the-food-journal-two.vercel.app](https://the-food-journal-two.vercel.app)
 
-Vercel Hobby is the alternative host: one FastAPI function from `app/main.py`, 300-second functions, and a normal serverless cold start instead of the Render spin-down. Static files are served by the function because the app's top-level middleware disables Vercel's automatic CDN promotion. See [docs/vercel.md](docs/vercel.md) for setup, the CDN opt-in, environment variables, checks and the cutover checklist.
+The app runs on Vercel Hobby as one FastAPI function from `app/main.py`, backed by MongoDB Atlas M0. The function has a 300-second timeout, runs in the Singapore region, and serves static files itself. See [docs/vercel.md](docs/vercel.md) for setup, environment variables, checks and the deployment notes.
+
+Render Free remains an alternative: one free web service backed by Atlas M0. No Dockerfile, persistent disk, or server-side AI key is needed.
 
 ### MongoDB Atlas
 
-Create a free M0 cluster in AWS Singapore. Add a database user with read/write access to the `calorie-tracker` database, and allow network access from `0.0.0.0/0` because Render Free egress IPs rotate. Copy the `mongodb+srv://...` connection string; it goes into Render's environment, never into Git.
+Create a free M0 cluster in AWS Singapore. Add a database user with read/write access to the `calorie-tracker` database, and allow network access from `0.0.0.0/0` because Vercel and Render egress IPs rotate. Copy the `mongodb+srv://...` connection string; it goes into the host environment, never into Git.
 
 ### Render
 
@@ -233,7 +235,7 @@ When accounts are on, a quiet **Sign in** button sits at the right of the masthe
 2. In **Authentication → Sign-in method**, enable Email/Password and Google.
 3. In **Authentication → Settings**, enable **One account per email address** and email-enumeration protection where the project offers it.
 4. In **Authentication → Settings → Password policy**, require a minimum of 8 characters, matching the dialog. A stricter policy rejects passwords the dialog accepts.
-5. Under **Authentication → Settings → Authorized domains**, keep `localhost` for development and add the Render hostname, for example `food-journal.onrender.com`; add any custom domain too. Google sign-in fails from a domain that is not listed.
+5. Under **Authentication → Settings → Authorized domains**, keep `localhost` for development and add the hostnames in use, for example `the-food-journal-two.vercel.app` and `food-journal.onrender.com`; add any custom domain too. Google sign-in fails from a domain that is not listed.
 6. Under **Authentication → Templates → Password reset**, set the sender name/address. Leave the reset email action URL at Firebase's default hosted reset page: the app calls `sendPasswordResetEmail` without a custom action URL and has no reset-code handler, so pointing the action URL at the app origin would land on an unhandled page. If you add a handler later, set the action URL to the deployed origin and authorize that domain.
 7. Under **Project settings → Service accounts**, choose **Generate new private key** for a service account. The console's default account usually carries broad Editor permissions; for least privilege, instead create a dedicated service account in Google Cloud IAM with only **Firebase Authentication Admin** (or a custom role containing `firebaseauth.users.get`, which revocation checks use) and download its JSON key. Do not grant Firestore, Storage, or project-owner roles. Download the JSON once and keep it out of Git: never commit it, put it in `.env.example`, or put it in `render.yaml`.
 
