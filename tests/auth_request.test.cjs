@@ -253,6 +253,133 @@ test('a 409 stale sync exposes the fresh preview on the error payload', async ()
   );
 });
 
+// ------------------------------------------------- options: headers, signal, retry
+
+test('custom headers are sent with the request', async () => {
+  const { sendJson } = await loadRequest();
+  let seen = null;
+  const fetchImpl = async (_path, options) => {
+    seen = options.headers;
+    return response({ ok: true });
+  };
+  await sendJson({
+    method: 'POST', path: '/api/ai/analyze', deviceId: ID_A,
+    body: { text: 'toast' },
+    headers: { 'X-OpenRouter-Model': 'a/b' },
+    getToken: async () => 'token',
+    fetchImpl,
+  });
+  assert.equal(seen['X-OpenRouter-Model'], 'a/b');
+});
+
+// The token is the account identity: a caller-supplied Authorization header
+// must never replace it, or one page could read as another account.
+test('a caller cannot override Authorization', async () => {
+  const { sendJson } = await loadRequest();
+  let seen = null;
+  const fetchImpl = async (_path, options) => {
+    seen = options.headers;
+    return response({ ok: true });
+  };
+  await sendJson({
+    method: 'POST', path: '/api/ai/analyze', deviceId: ID_A,
+    body: { text: 'toast' },
+    headers: { Authorization: 'Bearer caller-token' },
+    getToken: async () => 'account-token',
+    fetchImpl,
+  });
+  assert.equal(seen.Authorization, 'Bearer account-token');
+});
+
+// The header is owned by the boundary, not only when a token exists: with no
+// token the request must be anonymous, never whatever the caller supplied.
+// Header names are case-insensitive, so every spelling is removed.
+test('a caller cannot supply Authorization when no token resolves', async () => {
+  const { sendJson } = await loadRequest();
+  for (const name of ['Authorization', 'authorization', 'AUTHORIZATION']) {
+    let seen = null;
+    const fetchImpl = async (_path, options) => {
+      seen = options.headers;
+      return response({ ok: true });
+    };
+    await sendJson({
+      method: 'POST', path: '/api/ai/analyze', deviceId: ID_A,
+      body: { text: 'toast' },
+      headers: { [name]: 'Bearer caller-token', 'X-OpenRouter-Model': 'a/b' },
+      getToken: async () => null,
+      fetchImpl,
+    });
+    assert.equal(seen['Authorization'], undefined, `${name} leaked as Authorization`);
+    assert.equal(seen['authorization'], undefined, `${name} leaked as authorization`);
+    assert.equal(seen['X-OpenRouter-Model'], 'a/b', 'other caller headers still pass');
+  }
+});
+
+test('the abort signal reaches fetch', async () => {
+  const { sendJson } = await loadRequest();
+  const controller = new AbortController();
+  let seen = null;
+  const fetchImpl = async (_path, options) => {
+    seen = options.signal;
+    return response({ ok: true });
+  };
+  await sendJson({
+    method: 'POST', path: '/api/ai/analyze', deviceId: ID_A,
+    body: { text: 'toast' },
+    signal: controller.signal,
+    getToken: async () => 'token',
+    fetchImpl,
+  });
+  assert.equal(seen, controller.signal);
+});
+
+test('retryOn401 false reports the first 401 without a second call', async () => {
+  const { sendJson } = await loadRequest();
+  let fetchCount = 0;
+  const refreshCalls = [];
+  const fetchImpl = async () => {
+    fetchCount += 1;
+    return response({ error: 'invalid' }, false, 401);
+  };
+  await assert.rejects(
+    () => sendJson({
+      method: 'GET', path: '/api/journal', deviceId: ID_A,
+      getToken: async (force) => {
+        refreshCalls.push(force);
+        return 'token';
+      },
+      retryOn401: false,
+      fetchImpl,
+    }),
+    (error) => error.status === 401,
+  );
+  assert.equal(fetchCount, 1);
+  assert.deepEqual(refreshCalls, [false]);
+});
+
+test('the default still refreshes once on 401', async () => {
+  const { sendJson } = await loadRequest();
+  const refreshCalls = [];
+  let fetchCount = 0;
+  const fetchImpl = async () => {
+    fetchCount += 1;
+    return fetchCount === 1
+      ? response({ error: 'expired' }, false, 401)
+      : response({ ok: true });
+  };
+  const payload = await sendJson({
+    method: 'GET', path: '/api/journal', deviceId: ID_A,
+    getToken: async (force) => {
+      refreshCalls.push(force);
+      return 'token';
+    },
+    fetchImpl,
+  });
+  assert.equal(fetchCount, 2);
+  assert.deepEqual(refreshCalls, [false, true]);
+  assert.deepEqual(payload, { ok: true });
+});
+
 // --------------------------------------------------------------- journal-store
 
 /** A tiny Storage double. */
@@ -328,6 +455,34 @@ test('clearing the token provider leaves journal-store on the anonymous path', a
     assert.equal(headers.Authorization, undefined);
     assert.equal(headers['X-Journal-Id'], ID_A);
   } finally {
+    restore();
+  }
+});
+
+test('sendAuthJson attaches the registered token', async () => {
+  const store = await loadStore();
+  const restore = installGlobals(fakeStorage({ np_journal_id: ID_A }));
+  const seen = [];
+  globalThis.fetch = async (path, options) => {
+    seen.push({ path, headers: options.headers, body: options.body });
+    return response({ ok: true });
+  };
+  try {
+    store.setAuthTokenProvider(async (force) => (force ? 'fresh' : 'cached'));
+    await store.sendAuthJson({
+      method: 'POST',
+      path: '/api/ai/analyze',
+      body: { text: 'toast' },
+      headers: { 'X-OpenRouter-Model': 'a/b' },
+    });
+    assert.equal(seen.length, 1);
+    assert.equal(seen[0].path, '/api/ai/analyze');
+    assert.equal(seen[0].headers['Authorization'], 'Bearer cached');
+    assert.equal(seen[0].headers['X-Journal-Id'], ID_A);
+    assert.equal(seen[0].headers['X-OpenRouter-Model'], 'a/b');
+    assert.equal(seen[0].body, JSON.stringify({ text: 'toast' }));
+  } finally {
+    store.setAuthTokenProvider(null);
     restore();
   }
 });

@@ -4,10 +4,12 @@
    and the account session uses it directly for sync preview/resolution. The
    boundary owns the three rules the rest of the app must not re-implement:
 
-   - Attach ``Authorization`` only when a token actually resolved; a provider
+   - Attach ``Authorization`` only when a token actually resolved, and never
+     take one from the caller; a provider
      that THROWS rejects the request before any fetch (a status-less, detail-free
      Error), while a null/empty result stays a genuine anonymous request.
-   - On 401, refresh the token exactly once; never fall back to an anonymous
+   - On 401, refresh the token exactly once (unless the caller opts out with
+     ``retryOn401: false``); never fall back to an anonymous
      request (which would show the device journal as if it were the account).
    - On an anonymous 410 (a consumed device journal), rotate the device id via
      ``onConsumed`` and replay only a GET; a write is rejected, never replayed.
@@ -18,6 +20,9 @@
    status-less exception. No token, header, or body is ever logged here. */
 
 /** @typedef {{method: string, path: string, body?: unknown,
+ *   headers?: Record<string, string>,
+ *   signal?: AbortSignal,
+ *   retryOn401?: boolean,
  *   deviceId?: string|(() => string),
  *   getToken?: (forceRefresh?: boolean) => Promise<string|null>|string|null,
  *   onConsumed?: () => void,
@@ -43,6 +48,17 @@ export async function sendJson(options) {
     : /** @type {(p: string, o: RequestInit) => Promise<ResponseLike>} */ (
         (p, o) => /** @type {any} */ (fetch)(p, o)
       );
+  // Authorization is owned by this boundary: drop any caller-supplied spelling
+  // of it (header names are case-insensitive) before the resolved token is
+  // applied. Without a token the request stays truly anonymous.
+  /** @type {Record<string, string>} */
+  const extraHeaders = {};
+  if (options.headers && typeof options.headers === 'object') {
+    for (const [name, headerValue] of Object.entries(options.headers)) {
+      if (name.toLowerCase() !== 'authorization') extraHeaders[name] = headerValue;
+    }
+  }
+  const retryOn401 = options.retryOn401 !== false;
 
   // Read the device id on every attempt so a rotation during this request is
   // never hidden behind a stale closure.
@@ -75,14 +91,17 @@ export async function sendJson(options) {
   /** @param {string} token */
   async function perform(token) {
     /** @type {Record<string, string>} */
-    const headers = { Accept: 'application/json' };
+    const headers = { Accept: 'application/json', ...extraHeaders };
     const id = idOf();
     if (id) headers['X-Journal-Id'] = id;
     if (body !== undefined) headers['Content-Type'] = 'application/json';
+    // The only writer of this header: every caller-supplied spelling was
+    // removed above, so the resolved token alone decides it.
     if (token) headers['Authorization'] = `Bearer ${token}`;
     /** @type {RequestInit} */
     const init = { method, headers };
     if (body !== undefined) init.body = JSON.stringify(body);
+    if (options.signal) init.signal = options.signal;
     const response = await doFetch(path, init);
     let payload = null;
     try {
@@ -106,7 +125,9 @@ export async function sendJson(options) {
   // 401: refresh exactly once. Only a request that carried a token has one to
   // refresh, and it must never be retried without a token (no anonymous
   // fallback that could display the device journal as the account journal).
-  if (first.response.status === 401 && firstToken) {
+  // A caller that owns its own retry (an AI call that must not repeat work)
+  // opts out with retryOn401: false and sees the first 401.
+  if (retryOn401 && first.response.status === 401 && firstToken) {
     const freshToken = await resolveToken(true);
     if (!freshToken) throw toError(first.response, first.payload);
     const retry = await perform(freshToken);

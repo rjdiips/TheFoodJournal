@@ -117,6 +117,19 @@ async function request(method, path, body) {
   });
 }
 
+/* The same boundary for calls that are not journal CRUD (the AI requests):
+   the caller keeps its own method, path, body, headers and signal, while the
+   registered token provider and the device id stay injected here. */
+/** @param {any} options */
+export function sendAuthJson(options) {
+  return sendJson({
+    ...options,
+    deviceId: ensureJournalId,
+    getToken: authTokenProvider || (async () => null),
+    onConsumed: resetJournalId,
+  });
+}
+
 /** @returns {JournalDocument} */
 function normalize(document) {
   return {
